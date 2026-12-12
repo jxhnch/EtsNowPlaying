@@ -37,4 +37,7 @@ void MediaSendCommand(MediaCommand cmd);
 // Jump to a position (seconds) in the current track. The snapshot follows at once, without waiting for the player.
 void MediaSeek(double seconds);
 
+// The name shown for a media app (MediaSnapshot::app): "SPOTIFY", "APPLE MUSIC", ... upper case, without ".exe".
+std::wstring MediaAppLabel(const std::string& app);
+
 }  // namespace ep
