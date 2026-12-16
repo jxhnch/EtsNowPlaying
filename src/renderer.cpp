@@ -3,6 +3,7 @@
 #include "cover_lookup.h"
 #include "log.h"
 #include "media.h"
+#include "osd.h"
 #include "radio_tracker.h"
 #include "screen_fit.h"
 #include "settings.h"
@@ -165,6 +166,7 @@ private:
     void FillTriangle(D2D1_POINT_2F a, D2D1_POINT_2F b, D2D1_POINT_2F c);
     void DrawControls(const MediaSnapshot& m);
     void DrawTouchCursor();
+    void DrawVolumeOsd();
     void DrawMedia(const MediaSnapshot& m, double t);
     void DrawRadio(const RadioSnapshot& r, double t);
     void DrawIdle(double t);
@@ -490,6 +492,63 @@ void Renderer::DrawTouchCursor() {
     rt_->FillEllipse(D2D1::Ellipse(p, 2.5f, 2.5f), brush_.Get());
 }
 
+// Gamepad volume: a small panel on top of whatever screen is shown, for a moment (osd_ms), fading out at the end.
+void Renderer::DrawVolumeOsd() {
+    const GamepadSettings& g = GetSettings().gamepad;
+    VolumeOsd osd;
+    const float a = g.osd ? OsdGetVolume(GetTickCount64(), static_cast<uint32_t>(std::max(g.osdMs, 0)), osd) : 0.0f;
+    if (a <= 0.0f) return;
+    const float savedAlpha = textAlpha_;
+    textAlpha_ = a;
+
+    const float w = 360, h = 74, x = (canvasW_ - w) / 2, y = 14;
+    Fill(D2D1::RoundedRect(D2D1::RectF(x, y, x + w, y + h), 18, 18), Rgb(0.03f, 0.035f, 0.045f, 0.82f * a));
+    brush_->SetColor(Rgb(accent_.r, accent_.g, accent_.b, 0.55f * a));
+    rt_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, y, x + w, y + h), 18, 18), brush_.Get(), 1.5f);
+
+    // Speaker: a box and a cone, plus a wave per volume third.
+    const float sx = x + 26, sy = y + h / 2;
+    brush_->SetColor(Rgb(1, 1, 1, (osd.failed ? 0.45f : 0.95f) * a));
+    rt_->FillRectangle(D2D1::RectF(sx, sy - 6, sx + 8, sy + 6), brush_.Get());
+    FillTriangle(D2D1::Point2F(sx + 4, sy), D2D1::Point2F(sx + 18, sy - 14), D2D1::Point2F(sx + 18, sy + 14));
+    const int waves = osd.failed ? 0 : (osd.level < 0 ? 2 : (osd.level == 0 ? 0 : 1 + std::min(osd.level, 99) / 34));
+    for (int i = 0; i < waves; ++i) {
+        const float r = 9.0f + i * 7.0f;
+        ComPtr<ID2D1PathGeometry> arc;
+        ComPtr<ID2D1GeometrySink> sink;
+        if (FAILED(d2d_->CreatePathGeometry(arc.GetAddressOf())) || FAILED(arc->Open(sink.GetAddressOf()))) break;
+        sink->BeginFigure(D2D1::Point2F(sx + 18 + r * 0.6f, sy - r * 0.8f), D2D1_FIGURE_BEGIN_HOLLOW);
+        sink->AddArc(D2D1::ArcSegment(D2D1::Point2F(sx + 18 + r * 0.6f, sy + r * 0.8f), D2D1::SizeF(r, r), 0,
+                                      D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_ARC_SIZE_SMALL));
+        sink->EndFigure(D2D1_FIGURE_END_OPEN);
+        sink->Close();
+        rt_->DrawGeometry(arc.Get(), brush_.Get(), 2.5f);
+    }
+
+    const float tx = x + 78, tw = w - 78 - 24;
+    Text(ToWide(osd.label), tx, y + 10, tw - 70, 22, 15, DWRITE_FONT_WEIGHT_SEMI_BOLD, Rgb(accent_.r, accent_.g, accent_.b, 0.95f));
+    if (osd.failed) {
+        Text(L"Volume not available", tx, y + 36, tw, 28, 18, DWRITE_FONT_WEIGHT_NORMAL, Rgb(1, 1, 1, 0.6f));
+    } else if (osd.level < 0) {
+        Text(osd.direction > 0 ? L"Volume up" : L"Volume down", tx, y + 36, tw, 28, 18, DWRITE_FONT_WEIGHT_NORMAL, Rgb(1, 1, 1, 0.85f));
+        brush_->SetColor(Rgb(1, 1, 1, 0.85f * a));
+        const float cx = x + w - 34, cy = y + h / 2;
+        if (osd.direction > 0) FillTriangle(D2D1::Point2F(cx - 9, cy + 6), D2D1::Point2F(cx + 9, cy + 6), D2D1::Point2F(cx, cy - 8));
+        else FillTriangle(D2D1::Point2F(cx - 9, cy - 6), D2D1::Point2F(cx + 9, cy - 6), D2D1::Point2F(cx, cy + 8));
+    } else {
+        wchar_t pct[8];
+        swprintf(pct, 8, L"%d%%", osd.level);
+        Text(pct, tx + tw - 70, y + 10, 70, 22, 15, DWRITE_FONT_WEIGHT_NORMAL, Rgb(1, 1, 1, 0.75f), false, DWRITE_TEXT_ALIGNMENT_TRAILING);
+        const float by = y + 46, bh = 8;
+        Fill(D2D1::RoundedRect(D2D1::RectF(tx, by, tx + tw, by + bh), 4, 4), Rgb(1, 1, 1, 0.16f * a));
+        if (osd.level > 0) {
+            Fill(D2D1::RoundedRect(D2D1::RectF(tx, by, tx + std::max(tw * osd.level / 100.0f, bh), by + bh), 4, 4),
+                 Rgb(std::min(accent_.r * 1.1f, 1.0f), std::min(accent_.g * 1.1f, 1.0f), std::min(accent_.b * 1.1f, 1.0f), a));
+        }
+    }
+    textAlpha_ = savedAlpha;
+}
+
 void Renderer::DrawRadio(const RadioSnapshot& r, double t) {
     const std::string stationUtf8 = r.stationName.empty() ? r.icyName : r.stationName;
     const std::string raw = Trim(r.title);
@@ -696,6 +755,7 @@ void Renderer::Frame(double t) {
     } else DrawIdle(t);
     TouchSetButtonsVisible(buttons);
     DrawTouchCursor();
+    DrawVolumeOsd();
     HRESULT hr = rt_->EndDraw();
     if (FAILED(hr)) {
         Logf("RENDER EndDraw failed: 0x%08lx", static_cast<unsigned long>(hr));
