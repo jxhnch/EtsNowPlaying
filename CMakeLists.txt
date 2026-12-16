@@ -18,7 +18,9 @@ option(ETSNP_BUILD_TESTS "Build the unit tests (tests/)" ON)
 # Platform-independent logic of the gamepad media control: no game, no XInput, no COM. Shared by the plugin and the tests.
 add_library(etsnp_core STATIC
     src/gamepad_logic.cpp
-    src/app_match.cpp)
+    src/app_match.cpp
+    src/media_router.cpp
+    src/semantic_pulse.cpp)
 target_include_directories(etsnp_core PUBLIC src)
 if(MSVC)
     target_compile_options(etsnp_core PRIVATE /utf-8 /EHsc /permissive- /W4)
@@ -46,6 +48,7 @@ add_library(EtsNowPlaying SHARED
     src/station_logo.cpp
     src/renderer.cpp
     src/app_volume.cpp
+    src/radio_input.cpp
     src/exports.def)
 set_target_properties(EtsNowPlaying PROPERTIES PREFIX "")
 target_include_directories(EtsNowPlaying PRIVATE src third_party/scssdk/include)
@@ -57,7 +60,7 @@ target_link_libraries(EtsNowPlaying PRIVATE
 
 if(ETSNP_BUILD_TESTS)
     enable_testing()
-    add_executable(etsnp_tests tests/test_main.cpp tests/test_gamepad_logic.cpp tests/test_app_match.cpp)
+    add_executable(etsnp_tests tests/test_main.cpp tests/test_gamepad_logic.cpp tests/test_app_match.cpp tests/test_media_router.cpp tests/test_semantic_pulse.cpp)
     target_link_libraries(etsnp_tests PRIVATE etsnp_core)
     if(MSVC)
         target_compile_options(etsnp_tests PRIVATE /utf-8 /EHsc /permissive- /W4)
