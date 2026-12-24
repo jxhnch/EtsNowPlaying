@@ -48,7 +48,12 @@ bool g_scanFrameActive = false;  // a scan picture is being built this frame (it
 int g_scanDraws = 0;
 ULONGLONG g_lastScanTick = 0;
 int g_scanLogged = 0;
-double g_scanAspect = 16.0 / 9.0;  // width / height of the picture the player sees (the scan squeezes it into 384x216)
+// Width / height of the game's view: the scan squeezes it into 384x216, this undoes it. It is the shape of the viewport the
+// game draws the view into, as its projection is made for it. The window can have another shape (render scaling set
+// differently for width and height, e.g. on a 32:9 monitor); its shape is only noted in the log for comparison.
+double g_scanAspect = 16.0 / 9.0;
+double g_windowAspect = 0;  // 0 = unknown
+bool g_viewLogged = false;
 
 std::bitset<128> g_mask;  // slots of the immediate context that currently hold our screen view
 std::atomic<bool> g_maskAny{false};
@@ -258,7 +263,7 @@ void DecodeScan(const float* px, UINT rowPitchFloats) {
     w.vMin = vs[trim];
     w.vMax = vs[vs.size() - 1 - trim];
     w.ok = cells.size() >= 150 && w.uMax - w.uMin > 0.02 && w.vMax - w.vMin > 0.02;
-    char shapeNote[160] = "";
+    char shapeNote[224] = "";
     if (w.ok) {
         // Real proportions of that window, from how the camera sees it.
         std::vector<ShapeCell> sc;
@@ -271,8 +276,19 @@ void DecodeScan(const float* px, UINT rowPitchFloats) {
         if (FitEstimateShape(sc, w, aspect, focal, focalMeasured, residual)) {
             w.shapeOk = true;
             w.uvAspect = aspect;
-            snprintf(shapeNote, sizeof(shapeNote), " | shape u:v %.3f (focal %.2f %s, fit error %.2f cells)", aspect, focal,
-                     focalMeasured ? "measured" : "assumed", residual);
+            int len = snprintf(shapeNote, sizeof(shapeNote), " | shape u:v %.3f (focal %.2f %s, fit error %.2f cells)", aspect,
+                               focal, focalMeasured ? "measured" : "assumed", residual);
+            // For comparison only: what the window's shape would give, when it differs from the view's.
+            if (g_windowAspect > 0 && std::fabs(g_windowAspect / g_scanAspect - 1.0) > 0.02 && len > 0 &&
+                len < static_cast<int>(sizeof(shapeNote))) {
+                std::vector<ShapeCell> alt = sc;
+                for (ShapeCell& a : alt) a.x *= g_windowAspect / g_scanAspect;
+                double altAspect = 1, altFocal = 0, altResidual = 0;
+                bool altFocalMeasured = false;
+                if (FitEstimateShape(alt, w, altAspect, altFocal, altFocalMeasured, altResidual)) {
+                    snprintf(shapeNote + len, sizeof(shapeNote) - len, ", with the window's shape it would be %.3f", altAspect);
+                }
+            }
         } else {
             snprintf(shapeNote, sizeof(shapeNote), " | shape not measurable from this view");
         }
@@ -440,6 +456,7 @@ void TouchResetScan() {
     for (auto& p : g_scanPending) p = false;
     g_lastScanTick = 0;
     g_scanLogged = 0;
+    g_viewLogged = false;
 }
 
 void TouchReplay(ID3D11DeviceContext* ctx, const std::function<void()>& drawOnce) {
@@ -539,8 +556,18 @@ void TouchReplay(ID3D11DeviceContext* ctx, const std::function<void()>& drawOnce
                 g_lastScanTick = GetTickCount64();
             }
             ctx->OMSetRenderTargets(1, &g_scanRtv, nullptr);
-            g_scanAspect = g_cursor.w > 1 && g_cursor.h > 1 ? static_cast<double>(g_cursor.w) / g_cursor.h
-                                                             : static_cast<double>(vps[0].Width) / std::max(1.0f, vps[0].Height);
+            g_scanAspect = vps[0].Width > 1 && vps[0].Height > 1 ? static_cast<double>(vps[0].Width) / vps[0].Height
+                           : g_cursor.w > 1 && g_cursor.h > 1   ? static_cast<double>(g_cursor.w) / g_cursor.h
+                                                                : 16.0 / 9.0;
+            g_windowAspect = g_cursor.w > 1 && g_cursor.h > 1 ? static_cast<double>(g_cursor.w) / g_cursor.h : 0;
+            if (!g_viewLogged) {
+                g_viewLogged = true;
+                Logf("FIT view: game viewport %.0fx%.0f (shape %.3f), target %.0fx%.0f, window %.0fx%.0f (shape %.3f)%s", vps[0].Width,
+                     vps[0].Height, g_scanAspect, rtW, rtH, g_cursor.w, g_cursor.h, g_windowAspect,
+                     g_windowAspect > 0 && std::fabs(g_windowAspect / g_scanAspect - 1.0) > 0.02
+                         ? " - the window has another shape than the view, the scan uses the view's"
+                         : "");
+            }
             D3D11_VIEWPORT vp = vps[0];
             vp.TopLeftX = 0;
             vp.TopLeftY = 0;
