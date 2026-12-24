@@ -42,6 +42,7 @@
 | **Spotify and other players** | Cover, title, artist, album, progress bar and play/pause. The player can stay in the background |
 | **Switches by itself** | Radio on shows the radio, radio off shows your music player |
 | **Click to control** | Previous, play/pause, next and seeking, with the mouse, right on the screen |
+| **Gamepad control** | Volume, previous/next and play/pause on an XInput gamepad, on buttons you choose. Off until you set them |
 | **Fits every cabin** | The picture adapts to each vehicle's display, no setup per truck |
 | **One file** | Nothing else to install. Works with TruckersMP |
 
@@ -75,6 +76,23 @@
 | **Previous, play/pause, next** | Click ⏮ ⏯ ⏭ on the truck screen |
 | **Rewind or fast-forward** (Spotify) | Click or drag on the progress bar |
 
+### Gamepad
+
+The gamepad control is off until you give it buttons. Set them in the `[gamepad]` section of `EtsNowPlaying.ini` and restart the game. A common layout:
+
+```ini
+modifier=RB
+play_pause=RB
+volume_up=LS_UP
+volume_down=LS_DOWN
+previous=RS_LEFT
+next=RS_RIGHT
+```
+
+Tap RB for play/pause, hold RB and push a stick for volume and previous/next. The commands go to whatever the screen shows, radio or music player. All button names and options are in the [gamepad guide](docs/GAMEPAD.md). The gamepad control was contributed by [tigdav](https://github.com/tigdav).
+
+### Mouse
+
 To click, the mouse pointer has to be visible in the cabin (don't hold the right mouse button).
 
 Apple Music, Deezer, Tidal and Amazon Music are shown with their own names. Players are read through the Windows media controls.
@@ -98,6 +116,7 @@ Documents\Euro Truck Simulator 2\EtsNowPlaying\EtsNowPlaying.ini
 | `[radio] cover_mode` | `cover` | `cover` = song covers, or the station logo when none is found. `logo` = always the station logo |
 | `[radio] extra_sources` | `1` | Use the optional file `EtsNowPlaying.sources.ini`. `0` = never |
 | `[touch] enabled` | `1` | Mouse buttons on the screen. `0` = off |
+| `[gamepad]` | empty | Buttons for the gamepad control, see the [gamepad guide](docs/GAMEPAD.md) |
 
 ## Covers, logos and your own pictures
 

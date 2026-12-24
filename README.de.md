@@ -42,6 +42,7 @@
 | **Spotify und andere Player** | Cover, Titel, Interpret, Album, Fortschrittsbalken und Play/Pause. Der Player kann im Hintergrund bleiben |
 | **Schaltet selbst um** | Radio an zeigt das Radio, Radio aus zeigt deinen Musik-Player |
 | **Klicken zum Steuern** | Zurück, Play/Pause, Weiter und Spulen mit der Maus, direkt auf dem Display |
+| **Gamepad-Steuerung** | Lautstärke, Zurück/Weiter und Play/Pause auf einem XInput-Gamepad, auf Tasten deiner Wahl. Aus, bis du sie belegst |
 | **Passt in jede Kabine** | Das Bild passt sich an das Display jedes Fahrzeugs an, nichts pro Truck einstellen |
 | **Eine Datei** | Nichts weiter zu installieren. Funktioniert mit TruckersMP |
 
@@ -75,6 +76,23 @@
 | **Zurück, Play/Pause, Weiter** | Auf dem Truck-Display ⏮ ⏯ ⏭ anklicken |
 | **Vor- und zurückspulen** (Spotify) | Auf den Fortschrittsbalken klicken oder ihn ziehen |
 
+### Gamepad
+
+Die Gamepad-Steuerung ist aus, bis du ihr Tasten gibst. Trage sie in der `EtsNowPlaying.ini` unter `[gamepad]` ein und starte das Spiel neu. Eine gängige Belegung:
+
+```ini
+modifier=RB
+play_pause=RB
+volume_up=LS_UP
+volume_down=LS_DOWN
+previous=RS_LEFT
+next=RS_RIGHT
+```
+
+RB kurz antippen ist Play/Pause, RB halten und einen Stick bewegen regelt Lautstärke und Zurück/Weiter. Die Befehle gehen an das, was das Display zeigt, Radio oder Musik-Player. Alle Tastennamen und Optionen stehen in der [Gamepad-Anleitung](docs/GAMEPAD.md) (Englisch). Die Gamepad-Steuerung stammt von [tigdav](https://github.com/tigdav).
+
+### Maus
+
 Zum Klicken muss der Mauszeiger in der Kabine sichtbar sein (rechte Maustaste nicht gedrückt halten).
 
 Apple Music, Deezer, Tidal und Amazon Music werden mit ihrem Namen angezeigt. Die Player werden über die Windows-Mediensteuerung ausgelesen.
@@ -98,6 +116,7 @@ Dokumente\Euro Truck Simulator 2\EtsNowPlaying\EtsNowPlaying.ini
 | `[radio] cover_mode` | `cover` | `cover` = Song-Cover, oder das Senderlogo, wenn keins gefunden wird. `logo` = immer das Senderlogo |
 | `[radio] extra_sources` | `1` | Die optionale Datei `EtsNowPlaying.sources.ini` benutzen. `0` = nie |
 | `[touch] enabled` | `1` | Maus-Tasten auf dem Display. `0` = aus |
+| `[gamepad]` | leer | Tasten für die Gamepad-Steuerung, siehe [Gamepad-Anleitung](docs/GAMEPAD.md) |
 
 ## Cover, Logos und eigene Bilder
 
