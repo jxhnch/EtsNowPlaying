@@ -4,9 +4,11 @@
 #include "d3d11_hooks.h"
 #include "engine_hooks.h"
 #include "extra_sources.h"
+#include "gamepad.h"
 #include "log.h"
 #include "media.h"
 #include "net_hooks.h"
+#include "radio_input.h"
 #include "radio_tracker.h"
 #include "renderer.h"
 #include "station_logo.h"
@@ -20,6 +22,7 @@
 // The SDK header declares the entry points without extern "C"; the game looks them up by plain name.
 extern "C" {
 #include <scssdk_telemetry.h>
+#include <scssdk_input.h>
 }
 
 #include <MinHook.h>
@@ -40,6 +43,14 @@ std::wstring KnownFolder(REFKNOWNFOLDERID id) {
     if (SUCCEEDED(SHGetKnownFolderPath(id, 0, nullptr, &p)) && p) out = p;
     CoTaskMemFree(p);
     return out;
+}
+
+// Documents\<game>: the game's own folder; the plugin keeps its settings, log and assets in <that>\EtsNowPlaying.
+// Shared by the telemetry and the input init.
+std::wstring GameDocsDir(const char* gameIdRaw) {
+    const std::string gameId = gameIdRaw ? gameIdRaw : "";
+    const wchar_t* docsName = gameId == "ats" ? L"American Truck Simulator" : L"Euro Truck Simulator 2";
+    return KnownFolder(FOLDERID_Documents) + L"\\" + docsName;
 }
 
 // ---- game updates ----------------------------------------------------------------------------------------------------
@@ -175,6 +186,10 @@ void WatchTick() {
 
 SCSAPI_VOID OnFrameEnd(const scs_event_t, const void* const, const scs_context_t) { WatchTick(); }
 
+SCSAPI_VOID OnPaused(const scs_event_t event, const void* const, const scs_context_t) {
+    ep::GamepadSetGamePaused(event == SCS_TELEMETRY_EVENT_paused);
+}
+
 SCSAPI_VOID OnConfiguration(const scs_event_t, const void* const info, const scs_context_t) {
     const auto* c = static_cast<const scs_telemetry_configuration_t*>(info);
     if (c && c->id && strcmp(c->id, "truck") == 0 && g_truckTick.load() == 0) g_truckTick = GetTickCount64();
@@ -194,8 +209,7 @@ extern "C" SCSAPI_RESULT scs_telemetry_init(const scs_u32_t version,
                        reinterpret_cast<LPCWSTR>(&scs_telemetry_init), &self);
 
     std::string gameId = p->common.game_id ? p->common.game_id : "";
-    const wchar_t* docsName = gameId == "ats" ? L"American Truck Simulator" : L"Euro Truck Simulator 2";
-    std::wstring docs = KnownFolder(FOLDERID_Documents) + L"\\" + docsName;
+    std::wstring docs = GameDocsDir(p->common.game_id);
     std::wstring dir = docs + L"\\EtsNowPlaying";
     g_dir = dir;
     g_gameName = p->common.game_name ? p->common.game_name : "";
@@ -245,7 +259,14 @@ extern "C" SCSAPI_RESULT scs_telemetry_init(const scs_u32_t version,
         if (p->register_for_event) {
             p->register_for_event(SCS_TELEMETRY_EVENT_configuration, OnConfiguration, nullptr);
             p->register_for_event(SCS_TELEMETRY_EVENT_frame_end, OnFrameEnd, nullptr);
+            // The game starts paused and sends "started" once the simulation runs.
+            // "started" first: without it a "paused" could never be undone.
+            if (p->register_for_event(SCS_TELEMETRY_EVENT_started, OnPaused, nullptr) == SCS_RESULT_ok &&
+                p->register_for_event(SCS_TELEMETRY_EVENT_paused, OnPaused, nullptr) == SCS_RESULT_ok) {
+                ep::GamepadSetGamePaused(true);
+            }
         }
+        ep::GamepadStart();
     } catch (...) {
         ep::Logf("exception during init");
     }
@@ -254,6 +275,7 @@ extern "C" SCSAPI_RESULT scs_telemetry_init(const scs_u32_t version,
 
 extern "C" SCSAPI_VOID scs_telemetry_shutdown(void) {
     ep::Logf("shutdown");
+    ep::GamepadStop();  // first: its commands go to the media thread and the radio input device
     ep::NetHooksDisable();
     ep::EngineHooksDisable();
     ep::D3D11HooksDisable();
@@ -266,5 +288,26 @@ extern "C" SCSAPI_VOID scs_telemetry_shutdown(void) {
     ep::SafeModeEndClean();
     // Hooks stay installed (they pass through) because the module is pinned and the game is exiting.
 }
+
+// Input SDK: a semantical device through which gamepad commands reach the game's radio (see radio_input.h). The game
+// calls this independently of the telemetry init, possibly before it.
+extern "C" SCSAPI_RESULT scs_input_init(const scs_u32_t version, const scs_input_init_params_t* const params) {
+    try {
+        if (version == SCS_INPUT_VERSION_1_00 && params) {
+            // Registering a device is optional for the SDK: with the gamepad control (or its radio part) off, the game
+            // gets no extra device at all, exactly as without this feature.
+            const auto* p = static_cast<const scs_input_init_params_v100_t*>(params);
+            if (!ep::GamepadRadioWanted(GameDocsDir(p->common.game_id) + L"\\EtsNowPlaying")) {
+                if (p->common.log) p->common.log(SCS_LOG_TYPE_message, "[EtsNowPlaying] gamepad radio control off: no input device");
+                return SCS_RESULT_ok;
+            }
+        }
+        return ep::RadioInputInit(version, params);
+    } catch (...) {
+        return SCS_RESULT_generic_error;
+    }
+}
+
+extern "C" SCSAPI_VOID scs_input_shutdown(void) { ep::RadioInputShutdown(); }
 
 BOOL APIENTRY DllMain(HMODULE, DWORD, LPVOID) { return TRUE; }

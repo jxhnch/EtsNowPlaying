@@ -2,6 +2,7 @@
 
 #include "log.h"
 #include "settings.h"
+#include "text_util.h"
 
 #include <unknwn.h>
 #include <winrt/Windows.Foundation.h>
@@ -233,6 +234,21 @@ void MediaSeek(double seconds) {
     std::lock_guard<std::mutex> lock(g_mutex);  // the display jumps right away
     g_snap.position = std::max(0.0, seconds);
     g_snap.sampledAt = std::chrono::steady_clock::now();
+}
+
+std::wstring MediaAppLabel(const std::string& appId) {
+    std::string app = appId;
+    std::transform(app.begin(), app.end(), app.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    std::wstring source;
+    if (app.find("spotify") != std::string::npos) source = L"SPOTIFY";
+    else if (app.find("applemusic") != std::string::npos) source = L"Apple Music";
+    else if (app.find("deezer") != std::string::npos) source = L"Deezer";
+    else if (app.find("tidal") != std::string::npos) source = L"Tidal";
+    else if (app.find("amazonmusic") != std::string::npos) source = L"Amazon Music";
+    else source = ToWide(appId);
+    if (source.size() > 4 && source.compare(source.size() - 4, 4, L".exe") == 0) source.resize(source.size() - 4);
+    for (auto& c : source) c = static_cast<wchar_t>(towupper(c));
+    return source;
 }
 
 MediaSnapshot MediaGetSnapshot() {
