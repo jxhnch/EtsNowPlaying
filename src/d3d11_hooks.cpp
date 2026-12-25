@@ -53,7 +53,7 @@ uint64_t g_screenUploaded = 0;
 ID3D11Texture2D* g_screenUploadedTo = nullptr;
 bool g_replaceTexture = true;
 bool g_uploadFrames = true;
-uint64_t g_uploadCount = 0;
+std::atomic<uint64_t> g_uploadCount{0};
 ULONGLONG g_lastHeartbeat = 0;
 bool g_removedLogged = false;
 
@@ -455,7 +455,7 @@ bool D3D11HooksInstall(bool replaceTexture, bool uploadFrames, bool touch) {
     return true;
 }
 
-bool D3D11ScreenSeen() { return g_ourSrvAtomic.load() != nullptr; }
+bool D3D11ScreenSeen() { return g_ourSrvAtomic.load() && (!g_uploadFrames || g_uploadCount.load() > 0); }
 
 void D3D11HooksDisable() {
     g_off = true;

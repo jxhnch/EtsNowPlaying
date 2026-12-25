@@ -8,6 +8,6 @@ namespace ep {
 // touch: hook the draw calls so the mouse position on the cabin screen can be found.
 bool D3D11HooksInstall(bool replaceTexture, bool uploadFrames, bool touch);
 void D3D11HooksDisable();
-bool D3D11ScreenSeen();  // our picture has been put in place of the game's screen texture
+bool D3D11ScreenSeen();  // our texture is in place of the game's and a picture has arrived in it
 
 }  // namespace ep

@@ -1,3 +1,3 @@
 #pragma once
 
-#define ETSNP_VERSION "1.2.2"
+#define ETSNP_VERSION "1.2.3"

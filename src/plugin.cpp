@@ -139,10 +139,12 @@ void ShowNotice(Notice kind) {
                             L").\n\nYour normal GPS stays in use, nothing else is affected.\n"
                             L"A plugin update will appear here:\n" + url;
     } else if (kind == Notice::ScreenFailed) {
-        text = german ? L"EtsNowPlaying konnte das Display nicht einrichten.\n\nDein normales GPS bleibt in Benutzung. "
-                        L"Details stehen in diag.log im Ordner EtsNowPlaying unter Dokumente."
-                      : L"EtsNowPlaying could not set up the cabin screen.\n\nYour normal GPS stays in use. "
-                        L"See diag.log in the EtsNowPlaying folder in your Documents.";
+        text = german ? L"EtsNowPlaying kann auf dem Display nichts anzeigen.\n\nBleibt das Display schwarz, entferne "
+                        L"EtsNowPlaying.dll aus dem Ordner bin\\win_x64\\plugins und starte das Spiel neu, dann ist dein "
+                        L"normales GPS wieder da.\n\nDetails stehen in diag.log im Ordner EtsNowPlaying unter Dokumente."
+                      : L"EtsNowPlaying cannot show anything on the cabin screen.\n\nIf the screen stays black, remove "
+                        L"EtsNowPlaying.dll from the bin\\win_x64\\plugins folder and restart the game to get your normal "
+                        L"GPS back.\n\nSee diag.log in the EtsNowPlaying folder in your Documents.";
     } else {
         text = german ? L"EtsNowPlaying funktioniert mit dieser Spielversion wieder.\n\nBitte starte das Spiel einmal neu."
                       : L"EtsNowPlaying works with this game version again.\n\nPlease restart the game once.";
@@ -159,9 +161,12 @@ void ProcessNotice(ULONGLONG now) {
     if (g_notice == Notice::Unsupported || g_notice == Notice::ScreenFailed) {
         const ULONGLONG truck = g_truckTick.load();
         if (!truck || now - truck < 8000) return;
-        g_noticeShown = true;
-        if (NoticeAlreadyGiven()) return;
-        MarkNoticed();
+        // A failed screen is reported in every session, an unsupported game version only once.
+        if (g_notice == Notice::Unsupported) {
+            g_noticeShown = true;
+            if (NoticeAlreadyGiven()) return;
+            MarkNoticed();
+        }
     }
     g_noticeShown = true;
     ShowNotice(g_notice);
