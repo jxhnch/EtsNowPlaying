@@ -4,6 +4,7 @@
 #include "log.h"
 #include "settings.h"
 #include "station_db.h"
+#include "text_util.h"
 
 #include <algorithm>
 #include <cctype>
@@ -48,18 +49,6 @@ std::unordered_map<std::string, int> g_redirects;
 SOCKET g_activeSock = INVALID_SOCKET;
 RadioSnapshot g_snap;
 int g_tlsLogged = 0;
-
-std::string Lower(std::string s) {
-    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return s;
-}
-
-std::string Trim(const std::string& s) {
-    size_t b = 0, e = s.size();
-    while (b < e && std::isspace(static_cast<unsigned char>(s[b]))) ++b;
-    while (e > b && std::isspace(static_cast<unsigned char>(s[e - 1]))) --e;
-    return s.substr(b, e - b);
-}
 
 // Escapes control characters so a header block fits on one log line.
 std::string Printable(const std::string& s, size_t max = 700) {

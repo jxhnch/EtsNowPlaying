@@ -14,3 +14,14 @@
 #include <atomic>
 #include <cstdint>
 #include <string>
+
+namespace ep {
+
+inline bool ForegroundIsUs() {
+    HWND w = GetForegroundWindow();
+    DWORD pid = 0;
+    if (w) GetWindowThreadProcessId(w, &pid);
+    return pid == GetCurrentProcessId();
+}
+
+}  // namespace ep

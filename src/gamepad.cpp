@@ -50,14 +50,6 @@ bool LoadXInput() {
     return false;
 }
 
-bool GameWindowInFront() {
-    HWND fg = GetForegroundWindow();
-    if (!fg) return false;
-    DWORD pid = 0;
-    GetWindowThreadProcessId(fg, &pid);
-    return pid == GetCurrentProcessId();
-}
-
 // The same decision as Renderer::Frame: the radio screen stays a moment after its stream closed (station switch).
 SourceState CurrentState(const MediaSnapshot& media) {
     const RadioSnapshot radio = RadioGetSnapshot();
@@ -184,7 +176,7 @@ void GamepadStart() {
     };
     hooks.allowed = [] {
         // Never while another window is in front: the player may be using the controller there.
-        if (!GameWindowInFront()) return false;
+        if (!ForegroundIsUs()) return false;
         return !(GetSettings().gamepad.ignoreWhenPaused && g_gamePaused.load());
     };
     hooks.onAction = Dispatch;

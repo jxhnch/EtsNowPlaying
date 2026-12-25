@@ -50,18 +50,6 @@ std::wstring Duration(double seconds) {
     return buf;
 }
 
-std::string Lower(std::string s) {
-    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return s;
-}
-
-std::string Trim(const std::string& s) {
-    size_t b = 0, e = s.size();
-    while (b < e && isspace(static_cast<unsigned char>(s[b]))) ++b;
-    while (e > b && isspace(static_cast<unsigned char>(s[e - 1]))) --e;
-    return s.substr(b, e - b);
-}
-
 float Lerp(float a, float b, float t) { return a + (b - a) * t; }
 
 using CoverBytes = std::shared_ptr<const std::vector<uint8_t>>;
@@ -443,7 +431,7 @@ void Renderer::FillTriangle(D2D1_POINT_2F a, D2D1_POINT_2F b, D2D1_POINT_2F c) {
     rt_->FillGeometry(tri.Get(), brush_.Get());
 }
 
-// Previous / play-pause / next. They react to the mouse (beta touch): hover grows them, a click makes them dip.
+// Previous / play-pause / next. They react to the mouse: hover grows them, a click makes them dip.
 void Renderer::DrawControls(const MediaSnapshot& m) {
     const TouchState ts = TouchGetState();
     const Button hovered = ts.hover ? HitTestButtons(ts.x, ts.y) : Button::None;
@@ -480,7 +468,7 @@ void Renderer::DrawControls(const MediaSnapshot& m) {
     Text(m.playing ? L"Playing" : L"Paused", 556, 406, 200, 28, 18, DWRITE_FONT_WEIGHT_NORMAL, Rgb(1, 1, 1, 0.55f));
 }
 
-// The mouse pointer on the screen (beta touch), so you can see where the plugin thinks you are pointing.
+// The mouse pointer on the screen, so you can see where the plugin thinks you are pointing.
 void Renderer::DrawTouchCursor() {
     const TouchState ts = TouchGetState();
     if (!ts.hover) return;
@@ -566,7 +554,7 @@ void Renderer::DrawRadio(const RadioSnapshot& r, double t) {
     if (!GetSettings().logoOnly && hasSong && !artist.empty() && GetSettings().coverLookup) {
         if (raw != lastCoverRequest_) {
             lastCoverRequest_ = raw;
-            CoverLookupRequest(raw);
+            CoverLookupRequest(raw, r.country);
         }
         CoverResult c = CoverLookupGet(raw);
         if (c.state == CoverState::Found) {

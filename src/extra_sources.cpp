@@ -194,13 +194,6 @@ const Json* Find(const Json& root, const std::string& path) {
     }
 }
 
-std::string Trim(const std::string& s) {
-    size_t b = 0, e = s.size();
-    while (b < e && isspace(static_cast<unsigned char>(s[b]))) ++b;
-    while (e > b && isspace(static_cast<unsigned char>(s[e - 1]))) --e;
-    return s.substr(b, e - b);
-}
-
 // Several alternatives separated by '|': the first path that leads to a non-empty text wins.
 std::string FirstText(const Json& root, const std::vector<std::string>& paths) {
     for (const std::string& path : paths) {
@@ -305,10 +298,7 @@ void LoadEntries() {
             ++disabled;
             continue;
         }
-        for (std::string m : Split(ReadKey(ini, section, L"match"), '|')) {
-            for (auto& c : m) c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
-            e.match.push_back(m);
-        }
+        for (const std::string& m : Split(ReadKey(ini, section, L"match"), '|')) e.match.push_back(Lower(m));
         const std::string url = ReadKey(ini, section, L"url");
         e.titlePaths = Split(ReadKey(ini, section, L"title"), '|');
         e.artistPaths = Split(ReadKey(ini, section, L"artist"), '|');
@@ -323,11 +313,6 @@ void LoadEntries() {
     }
     g_rt.assign(g_entries.size(), Runtime{});
     Logf("SOURCES %zu entr%s active, %d switched off", g_entries.size(), g_entries.size() == 1 ? "y" : "ies", disabled);
-}
-
-std::string Lower(std::string s) {
-    for (auto& c : s) c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
-    return s;
 }
 
 int Match(const RadioSnapshot& s) {

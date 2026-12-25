@@ -190,7 +190,7 @@ Enthalten sind [MinHook](https://github.com/TsudaKageyu/minhook) und die SCS-SDK
 
 | Zweck | Empfänger | Was gesendet wird | Abschalten |
 |---|---|---|---|
-| Cover zum Radio-Song | iTunes Search (Apple) und Deezer | Interpret und Songtitel | `cover_lookup=0` oder `cover_mode=logo` |
+| Cover zum Radio-Song | iTunes Search (Apple) und Deezer | Interpret und Songtitel. Apple bekommt auch das Land des Senders, falls deine Senderliste eines nennt | `cover_lookup=0` oder `cover_mode=logo` |
 | Senderlogo | radio-browser.info | Sendername, Stream-Adresse und, falls deine Senderliste dafür ein zweistelliges Kürzel enthält, dieses Kürzel | `cover_lookup=0` |
 | Bild herunterladen | Der Server, auf dem das Bild liegt. Bei Logos ist das die Adresse, die radio-browser.info nennt | Eine Anfrage nach dem Bild | `cover_lookup=0` |
 | Zusätzliche Song-Quelle, nur solange der Sender läuft (alle paar Sekunden) | Die Adresse in `EtsNowPlaying.sources.ini` (eine für Real Hardstyle Radio ist enthalten und aktiv) | Eine Anfrage ohne Daten über dich | `extra_sources=0`, oder `enabled=0` beim Eintrag |

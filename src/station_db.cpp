@@ -1,6 +1,7 @@
 #include "station_db.h"
 
 #include "log.h"
+#include "text_util.h"
 
 #include <algorithm>
 #include <cctype>
@@ -9,18 +10,6 @@
 
 namespace ep {
 namespace {
-
-std::string Lower(std::string s) {
-    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return s;
-}
-
-std::string Trim(const std::string& s) {
-    size_t b = 0, e = s.size();
-    while (b < e && std::isspace(static_cast<unsigned char>(s[b]))) ++b;
-    while (e > b && std::isspace(static_cast<unsigned char>(s[e - 1]))) --e;
-    return s.substr(b, e - b);
-}
 
 int HexVal(char c) {
     if (c >= '0' && c <= '9') return c - '0';

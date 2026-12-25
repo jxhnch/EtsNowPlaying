@@ -5,6 +5,7 @@
 #include "engine_hooks.h"
 #include "extra_sources.h"
 #include "gamepad.h"
+#include "http.h"
 #include "log.h"
 #include "media.h"
 #include "net_hooks.h"
@@ -276,6 +277,7 @@ extern "C" SCSAPI_RESULT scs_telemetry_init(const scs_u32_t version,
 extern "C" SCSAPI_VOID scs_telemetry_shutdown(void) {
     ep::Logf("shutdown");
     ep::GamepadStop();  // first: its commands go to the media thread and the radio input device
+    ep::HttpCancel();
     ep::NetHooksDisable();
     ep::EngineHooksDisable();
     ep::D3D11HooksDisable();

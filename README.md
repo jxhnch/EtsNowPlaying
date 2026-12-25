@@ -190,7 +190,7 @@ Included are [MinHook](https://github.com/TsudaKageyu/minhook) and the SCS SDK h
 
 | Purpose | Sent to | What is sent | Switch off |
 |---|---|---|---|
-| Radio song cover | iTunes Search (Apple) and Deezer | Artist and song title | `cover_lookup=0` or `cover_mode=logo` |
+| Radio song cover | iTunes Search (Apple) and Deezer | Artist and song title. Apple also gets the station's country, if your station list has one | `cover_lookup=0` or `cover_mode=logo` |
 | Station logo | radio-browser.info | Station name, stream address and, if your station list has a two-letter code for it, that code | `cover_lookup=0` |
 | Image download | The server hosting the image. For logos, this is the address listed by radio-browser.info | A request for the image | `cover_lookup=0` |
 | Extra song source, only while that station plays (every few seconds) | The address in `EtsNowPlaying.sources.ini` (one for Real Hardstyle Radio is included and enabled) | A request without data about you | `extra_sources=0`, or `enabled=0` for the entry |

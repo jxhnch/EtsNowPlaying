@@ -19,6 +19,18 @@ std::wstring ToWide(const std::string& s) {
     return out;
 }
 
+std::string Lower(std::string s) {
+    for (auto& c : s) c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+std::string Trim(const std::string& s) {
+    size_t b = 0, e = s.size();
+    while (b < e && isspace(static_cast<unsigned char>(s[b]))) ++b;
+    while (e > b && isspace(static_cast<unsigned char>(s[e - 1]))) --e;
+    return s.substr(b, e - b);
+}
+
 bool SplitArtistTitle(const std::string& raw, std::wstring& artist, std::wstring& title) {
     std::wstring w = ToWide(raw);
     for (wchar_t& c : w) {
@@ -51,12 +63,44 @@ bool SplitArtistTitle(const std::string& raw, std::wstring& artist, std::wstring
     return true;
 }
 
+// Appends `c` without its accent, so "IBRAHIM TATLISES" from a station matches the catalogue's accented spelling.
+// Only Latin letters are folded: in other scripts the marks often make a different letter.
+static void AppendFolded(std::wstring& out, wchar_t c) {
+    switch (c) {
+        case 0x0131: out += L'i'; return;
+        case 0x00D8: case 0x00F8: out += L'o'; return;
+        case 0x0141: case 0x0142: out += L'l'; return;
+        case 0x0110: case 0x0111: out += L'd'; return;
+        case 0x00C6: case 0x00E6: out += L"ae"; return;
+        case 0x0152: case 0x0153: out += L"oe"; return;
+        case 0x00DF: out += L"ss"; return;
+        default: break;
+    }
+    if ((c >= 0x00C0 && c < 0x0250) || (c >= 0x1E00 && c < 0x1F00)) {
+        wchar_t parts[8];
+        if (FoldStringW(MAP_COMPOSITE, &c, 1, parts, 8) > 0) c = parts[0];
+    }
+    if (c < 0x0300 || c > 0x036F) out += c;
+}
+
 std::wstring NormalizeKey(const std::wstring& s) {
-    std::wstring out;
-    for (wchar_t c : s) {
+    std::wstring folded, out;
+    for (wchar_t c : s) AppendFolded(folded, c);
+    for (wchar_t c : folded) {
         if (iswalnum(c)) out.push_back(static_cast<wchar_t>(towlower(c)));
     }
     return out;
+}
+
+std::string StoreCountry(const std::string& stationCode) {
+    std::string c;
+    for (char ch : stationCode) c.push_back(static_cast<char>(toupper(static_cast<unsigned char>(ch))));
+    static const char* kFromLanguage[][2] = {{"EN", ""}, {"UK", "GB"}, {"SR", "RS"}, {"SQ", "AL"}, {"SL", "SI"}, {"BS", "BA"}};
+    for (const auto& pair : kFromLanguage) {
+        if (c == pair[0]) return pair[1];
+    }
+    const bool twoLetters = c.size() == 2 && isalpha(static_cast<unsigned char>(c[0])) && isalpha(static_cast<unsigned char>(c[1]));
+    return twoLetters ? c : std::string();
 }
 
 std::wstring StripBrackets(const std::wstring& s) {

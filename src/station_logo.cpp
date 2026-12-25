@@ -137,9 +137,14 @@ void AddUnique(std::vector<std::string>& urls, const std::string& url) {
 // Candidate logo addresses, best first: the entries with the very stream URL, then the name matches.
 bool FindFaviconUrls(const Job& job, std::vector<std::string>& urls) {
     std::string json;
+    bool answered = true;
     // 1. The very stream URL from live_streams.sii.
-    if (!job.url.empty() && ApiGet(L"/json/stations/byurl?url=" + W(UrlEncode(job.url)), json)) {
-        for (const Hit& h : ParseStations(json)) AddUnique(urls, h.favicon);
+    if (!job.url.empty()) {
+        if (ApiGet(L"/json/stations/byurl?url=" + W(UrlEncode(job.url)), json)) {
+            for (const Hit& h : ParseStations(json)) AddUnique(urls, h.favicon);
+        } else {
+            answered = false;
+        }
     }
     // 2. By name (and country when the list has a real country code), exact name matches first.
     std::wstring path = L"/json/stations/search?hidebroken=true&order=votes&reverse=true&limit=15&name=" +
@@ -154,8 +159,10 @@ bool FindFaviconUrls(const Job& job, std::vector<std::string>& urls) {
         for (const Hit& h : hits) {
             if (want.size() >= 3 && SimilarKeys(NormalizeKey(ToWide(h.name)), want)) AddUnique(urls, h.favicon);
         }
+    } else {
+        answered = false;
     }
-    return !urls.empty();
+    return answered;
 }
 
 // Own pictures: <plugin folder>\logos\custom\<station name>.png (or .jpg, .webp, .gif, .bmp, .ico). They win over everything else
@@ -202,22 +209,25 @@ void Process(const Job& job) {
             state = LogoState::Found;
         } else if (GetSettings().coverLookup && !FileIsRecent(none, 7)) {
             std::vector<std::string> urls;
-            if (FindFaviconUrls(job, urls)) {
-                for (const std::string& favicon : urls) {
-                    std::vector<uint8_t> logo;
-                    if (HttpGet(ToWide(favicon), logo, 6000, 2 * 1024 * 1024) && LooksLikeImage(logo)) {
-                        WriteFile(img, logo);
-                        image = std::make_shared<std::vector<uint8_t>>(std::move(logo));
-                        state = LogoState::Found;
-                        Logf("LOGO '%s': %s (%zu bytes)", job.name.c_str(), favicon.c_str(), image->size());
-                        break;
-                    }
-                    Logf("LOGO '%s': %s is not an image, trying the next one", job.name.c_str(), favicon.c_str());
+            const bool answered = FindFaviconUrls(job, urls);
+            for (const std::string& favicon : urls) {
+                std::vector<uint8_t> logo;
+                if (HttpGet(ToWide(favicon), logo, 6000, 2 * 1024 * 1024) && LooksLikeImage(logo)) {
+                    WriteFile(img, logo);
+                    image = std::make_shared<std::vector<uint8_t>>(std::move(logo));
+                    state = LogoState::Found;
+                    Logf("LOGO '%s': %s (%zu bytes)", job.name.c_str(), favicon.c_str(), image->size());
+                    break;
                 }
+                Logf("LOGO '%s': %s is not an image, trying the next one", job.name.c_str(), favicon.c_str());
             }
             if (state != LogoState::Found) {
-                WriteFile(none, {});  // do not ask again for a week
-                Logf("LOGO '%s': none found", job.name.c_str());
+                if (answered && !HttpCancelled()) {
+                    WriteFile(none, {});  // do not ask again for a week
+                    Logf("LOGO '%s': none found", job.name.c_str());
+                } else {
+                    Logf("LOGO '%s': radio-browser.info not reachable, asking again at the next start", job.name.c_str());
+                }
             }
         }
     }
@@ -284,9 +294,9 @@ void StationLogoRequest(const std::string& stationName, const std::string& count
     if (stationName.empty()) return;  // the lookup itself decides what may use the network
     const std::string key = KeyOf(stationName, listUrl);
     std::lock_guard<std::mutex> lock(g_mutex);
-    if (g_cache.count(key)) return;
+    if (g_cache.count(key) || g_queue.size() >= 8) return;
     g_cache[key] = Entry{};
-    if (g_queue.size() < 8) g_queue.push_back({key, stationName, country, listUrl});
+    g_queue.push_back({key, stationName, country, listUrl});
     g_cv.notify_one();
 }
 

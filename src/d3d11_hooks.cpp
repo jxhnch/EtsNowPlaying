@@ -5,18 +5,13 @@
 #include "renderer.h"
 #include "screen_assets.h"
 #include "screen_fit.h"
-#include "settings.h"
 #include "touch.h"
 
 #include <MinHook.h>
 #include <d3d11.h>
 #include <dxgi1_2.h>
 
-#include <algorithm>
 #include <mutex>
-#include <unordered_map>
-#include <unordered_set>
-#include <vector>
 
 namespace ep {
 namespace {
@@ -48,6 +43,7 @@ ID3D11Texture2D* g_placeholder = nullptr;  // the game's texture (we keep one re
 ID3D11Texture2D* g_ourTex = nullptr;       // our private BGRA texture
 ID3D11ShaderResourceView* g_ourSrv = nullptr;
 std::atomic<ID3D11ShaderResourceView*> g_ourSrvAtomic{nullptr};
+ID3D11ShaderResourceView* g_retiredSrv = nullptr;
 bool g_placeholderSrgb = false;
 
 constexpr int kMaxSwap = 8;
@@ -116,6 +112,13 @@ void RemoveSwapSrv(ID3D11ShaderResourceView* s) {
     }
 }
 
+// A bind on the render thread may still be using the old view: it lives until the next one is retired.
+void RetireViewLocked(ID3D11ShaderResourceView* view) {
+    if (!view) return;
+    if (g_retiredSrv) g_retiredSrv->Release();
+    g_retiredSrv = view;
+}
+
 // The game created its placeholder texture: make our private texture next to it.
 void OnPlaceholderCreated(ID3D11Device* dev, const D3D11_TEXTURE2D_DESC& d, ID3D11Texture2D* placeholder, bool hasInit) {
     LogDesc("placeholder created by the game", d, hasInit);
@@ -139,7 +142,7 @@ void OnPlaceholderCreated(ID3D11Device* dev, const D3D11_TEXTURE2D_DESC& d, ID3D
     std::lock_guard<std::mutex> lock(g_screenMx);
     if (g_ourSrv) {
         g_ourSrvAtomic = nullptr;
-        g_ourSrv->Release();
+        RetireViewLocked(g_ourSrv);
         g_ourSrv = nullptr;
     }
     if (g_ourTex) g_ourTex->Release();
@@ -175,7 +178,7 @@ void OnPlaceholderViewCreated(ID3D11Device* dev, ID3D11ShaderResourceView* gameV
     g_ourSrv = ours;
     g_ourSrvAtomic = ours;
     TouchSetScreenView(ours);
-    if (old) old->Release();  // leaked bind slots keep their own reference
+    RetireViewLocked(old);
     AddSwapSrv(gameView);
     Logf("SCREEN game view %p of the placeholder will show our texture (%s)", static_cast<void*>(gameView),
          srgb ? "sRGB" : "linear");
@@ -219,7 +222,7 @@ void UploadScreenFrame() {
             }
         }
         ULONGLONG now = GetTickCount64();
-        if (now - g_lastHeartbeat > 5000) {
+        if (now - g_lastHeartbeat > 60000) {
             g_lastHeartbeat = now;
             Logf("SCREEN alive: %llu frames uploaded so far", static_cast<unsigned long long>(g_uploadCount));
         }
@@ -248,111 +251,6 @@ void UploadScreenFrame() {
     tex->Release();
 }
 
-// ---------------------------------------------------------------------------------------------
-// Texture finder (diagnostic).
-//
-// Goal: find out which texture the cabin GPS screen samples, so later milestones can swap it.
-// Method: record every 2D texture the game binds for ~2.5 s, then bisect: paint half of the
-// candidates magenta, the user tells us whether the GPS turned magenta, repeat.
-//   Ctrl+Shift+F6  start (GPS must be visible in the cabin)
-//   Ctrl+Shift+F7  "the GPS screen is magenta"
-//   Ctrl+Shift+F8  "the GPS screen is NOT magenta"
-//   Ctrl+Shift+F9  stop
-// ---------------------------------------------------------------------------------------------
-struct Cand {
-    ID3D11Texture2D* tex;
-    D3D11_TEXTURE2D_DESC desc;
-};
-
-enum Mode { kIdle = 0, kRecording = 1, kTinting = 2 };
-
-std::mutex g_mx;
-std::unordered_map<ID3D11ShaderResourceView*, ID3D11Texture2D*> g_srvCache;
-std::unordered_map<ID3D11Texture2D*, size_t> g_seen;
-std::vector<Cand> g_cands;
-std::unordered_set<ID3D11Texture2D*> g_tint;
-size_t g_lo = 0, g_hi = 0, g_mid = 0;
-ID3D11ShaderResourceView* g_tintSrv = nullptr;
-std::atomic<int> g_mode{kIdle};
-ULONGLONG g_recordUntil = 0;
-
-const char* FormatName(DXGI_FORMAT f) {
-    switch (f) {
-        case DXGI_FORMAT_R8G8B8A8_UNORM: return "RGBA8";
-        case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB: return "RGBA8_SRGB";
-        case DXGI_FORMAT_B8G8R8A8_UNORM: return "BGRA8";
-        case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB: return "BGRA8_SRGB";
-        case DXGI_FORMAT_R16G16B16A16_FLOAT: return "RGBA16F";
-        case DXGI_FORMAT_R11G11B10_FLOAT: return "R11G11B10F";
-        case DXGI_FORMAT_BC1_UNORM: return "BC1";
-        case DXGI_FORMAT_BC1_UNORM_SRGB: return "BC1_SRGB";
-        case DXGI_FORMAT_BC2_UNORM: return "BC2";
-        case DXGI_FORMAT_BC3_UNORM: return "BC3";
-        case DXGI_FORMAT_BC3_UNORM_SRGB: return "BC3_SRGB";
-        case DXGI_FORMAT_BC4_UNORM: return "BC4";
-        case DXGI_FORMAT_BC5_UNORM: return "BC5";
-        case DXGI_FORMAT_BC7_UNORM: return "BC7";
-        case DXGI_FORMAT_BC7_UNORM_SRGB: return "BC7_SRGB";
-        case DXGI_FORMAT_R8_UNORM: return "R8";
-        case DXGI_FORMAT_R8G8_UNORM: return "RG8";
-        case DXGI_FORMAT_R16_TYPELESS: return "R16_TYPELESS";
-        case DXGI_FORMAT_R32_TYPELESS: return "R32_TYPELESS";
-        case DXGI_FORMAT_R24G8_TYPELESS: return "R24G8_TYPELESS";
-        default: return "?";
-    }
-}
-
-void LogCand(const char* prefix, size_t index, const Cand& c) {
-    const D3D11_TEXTURE2D_DESC& d = c.desc;
-    Logf("%s #%zu tex=%p %ux%u fmt=%u(%s) mips=%u usage=%u bind=0x%x cpu=0x%x misc=0x%x", prefix, index,
-         static_cast<void*>(c.tex), d.Width, d.Height, static_cast<unsigned>(d.Format), FormatName(d.Format),
-         d.MipLevels, static_cast<unsigned>(d.Usage), d.BindFlags, d.CPUAccessFlags, d.MiscFlags);
-}
-
-ID3D11Texture2D* ResolveTexLocked(ID3D11ShaderResourceView* srv) {
-    auto it = g_srvCache.find(srv);
-    if (it != g_srvCache.end()) return it->second;
-
-    ID3D11Texture2D* tex = nullptr;
-    D3D11_SHADER_RESOURCE_VIEW_DESC vd{};
-    srv->GetDesc(&vd);
-    if (vd.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2D) {
-        ID3D11Resource* res = nullptr;
-        srv->GetResource(&res);
-        if (res) {
-            res->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&tex));
-            res->Release();
-            if (tex) tex->Release();  // the SRV keeps the texture alive; we only keep a key
-        }
-    }
-    g_srvCache[srv] = tex;
-    return tex;
-}
-
-void EnsureTintSrvLocked(ID3D11DeviceContext* ctx) {
-    if (g_tintSrv) return;
-    ID3D11Device* dev = nullptr;
-    ctx->GetDevice(&dev);
-    if (!dev) return;
-    uint32_t pixels[16];
-    std::fill(std::begin(pixels), std::end(pixels), 0xFFFF00FFu);  // ABGR: opaque magenta
-    D3D11_TEXTURE2D_DESC td{};
-    td.Width = td.Height = 4;
-    td.MipLevels = td.ArraySize = 1;
-    td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    td.SampleDesc.Count = 1;
-    td.Usage = D3D11_USAGE_IMMUTABLE;
-    td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-    D3D11_SUBRESOURCE_DATA sd{pixels, 16, 0};
-    ID3D11Texture2D* tex = nullptr;
-    if (SUCCEEDED(dev->CreateTexture2D(&td, &sd, &tex))) {
-        // Call the original: going through the vtable would enter HookCreateSRV and re-lock g_mx.
-        g_createSrv(dev, tex, nullptr, &g_tintSrv);
-        tex->Release();
-    }
-    dev->Release();
-}
-
 void STDMETHODCALLTYPE HookPSSetSRV(ID3D11DeviceContext* ctx, UINT start, UINT n, ID3D11ShaderResourceView* const* srvsIn) {
     if (g_off || !srvsIn || n == 0 || n > 128) return g_psSetSrv(ctx, start, n, srvsIn);
 
@@ -374,38 +272,9 @@ void STDMETHODCALLTYPE HookPSSetSRV(ID3D11DeviceContext* ctx, UINT start, UINT n
             }
         }
         if (any) srvs = swapped;
-        if (any || TouchHasBindings()) TouchNoteBind(ctx, start, n, isScreen);  // beta: where is the screen bound?
+        if (any || TouchHasBindings()) TouchNoteBind(ctx, start, n, isScreen);  // where is the screen bound?
     }
-
-    int mode = g_mode.load(std::memory_order_relaxed);
-    if (mode == kIdle) return g_psSetSrv(ctx, start, n, srvs);
-
-    ID3D11ShaderResourceView* local[128];
-    bool changed = false;
-    {
-        std::lock_guard<std::mutex> lock(g_mx);
-        if (mode == kTinting) EnsureTintSrvLocked(ctx);
-        for (UINT i = 0; i < n; ++i) {
-            local[i] = srvs[i];
-            if (!srvs[i]) continue;
-            ID3D11Texture2D* tex = ResolveTexLocked(srvs[i]);
-            if (!tex) continue;
-            if (mode == kRecording) {
-                if (g_seen.find(tex) == g_seen.end()) {
-                    D3D11_TEXTURE2D_DESC d{};
-                    tex->GetDesc(&d);
-                    bool plain = d.ArraySize == 1 && !(d.MiscFlags & D3D11_RESOURCE_MISC_TEXTURECUBE) &&
-                                 d.SampleDesc.Count == 1 && d.Width >= 32 && d.Height >= 32;
-                    g_seen[tex] = plain ? g_cands.size() : SIZE_MAX;
-                    if (plain) g_cands.push_back({tex, d});
-                }
-            } else if (g_tintSrv && g_tint.count(tex)) {
-                local[i] = g_tintSrv;
-                changed = true;
-            }
-        }
-    }
-    g_psSetSrv(ctx, start, n, changed ? local : srvs);
+    g_psSetSrv(ctx, start, n, srvs);
 }
 
 HRESULT STDMETHODCALLTYPE HookCreateSRV(ID3D11Device* dev, ID3D11Resource* res,
@@ -420,10 +289,6 @@ HRESULT STDMETHODCALLTYPE HookCreateSRV(ID3D11Device* dev, ID3D11Resource* res,
     if (SUCCEEDED(hr) && out && *out) {
         // A new view may reuse the address of a released one: forget what we knew about it.
         RemoveSwapSrv(*out);
-        {
-            std::lock_guard<std::mutex> lock(g_mx);
-            g_srvCache.erase(*out);
-        }
         bool isPlaceholder = false;
         if (res) {
             std::lock_guard<std::mutex> lock(g_screenMx);
@@ -434,106 +299,9 @@ HRESULT STDMETHODCALLTYPE HookCreateSRV(ID3D11Device* dev, ID3D11Resource* res,
     return hr;
 }
 
-void SelectTintRangeLocked() {
-    g_tint.clear();
-    for (size_t i = g_lo; i < g_mid; ++i) g_tint.insert(g_cands[i].tex);
-}
-
-void ReportStepLocked() {
-    if (g_hi - g_lo <= 1) {
-        Logf("FINDER ====== RESULT: texture candidate #%zu ======", g_lo);
-        LogCand("FINDER result", g_lo, g_cands[g_lo]);
-        size_t same = 0;
-        for (const Cand& c : g_cands) {
-            if (c.desc.Width == g_cands[g_lo].desc.Width && c.desc.Height == g_cands[g_lo].desc.Height &&
-                c.desc.Format == g_cands[g_lo].desc.Format)
-                ++same;
-        }
-        Logf("FINDER %zu of %zu recorded textures share this width/height/format", same, g_cands.size());
-        g_mid = g_hi;
-        SelectTintRangeLocked();
-        MessageBeep(MB_ICONASTERISK);
-        return;
-    }
-    g_mid = g_lo + (g_hi - g_lo) / 2;
-    SelectTintRangeLocked();
-    Logf("FINDER range [%zu,%zu) -> painting [%zu,%zu) magenta. F7 = GPS is magenta, F8 = not magenta", g_lo, g_hi,
-         g_lo, g_mid);
-    MessageBeep(MB_OK);
-}
-
-void FinishRecording() {
-    std::lock_guard<std::mutex> lock(g_mx);
-    if (g_mode.load() != kRecording) return;
-    if (g_cands.size() < 2) {
-        Logf("FINDER recorded only %zu textures - is the game rendering? Stopping.", g_cands.size());
-        g_mode = kIdle;
-        return;
-    }
-    Logf("FINDER recorded %zu candidate textures", g_cands.size());
-    g_lo = 0;
-    g_hi = g_cands.size();
-    g_mode = kTinting;
-    ReportStepLocked();
-}
-
-void FinderKey(int vk) {
-    switch (vk) {
-        case VK_F6: {
-            std::lock_guard<std::mutex> lock(g_mx);
-            g_seen.clear();
-            g_cands.clear();
-            g_tint.clear();
-            g_recordUntil = GetTickCount64() + 2500;
-            g_mode = kRecording;
-            Logf("FINDER recording textures for 2.5 s - keep the GPS screen in view");
-            break;
-        }
-        case VK_F7:
-        case VK_F8: {
-            std::lock_guard<std::mutex> lock(g_mx);
-            if (g_mode.load() != kTinting) break;
-            if (g_hi - g_lo <= 1) {
-                Logf("FINDER already at a single candidate; press Ctrl+Shift+F6 to restart");
-                break;
-            }
-            if (vk == VK_F7) g_hi = g_mid;  // GPS was painted: it is in the painted half
-            else g_lo = g_mid;              // not painted: it is in the other half
-            ReportStepLocked();
-            break;
-        }
-        case VK_F9: {
-            std::lock_guard<std::mutex> lock(g_mx);
-            g_mode = kIdle;
-            g_tint.clear();
-            Logf("FINDER stopped");
-            break;
-        }
-    }
-}
-
-bool ForegroundIsUs() {
-    HWND w = GetForegroundWindow();
-    DWORD pid = 0;
-    if (w) GetWindowThreadProcessId(w, &pid);
-    return pid == GetCurrentProcessId();
-}
-
 void OnFrame(IDXGISwapChain* sc) {
-    static bool down[4] = {};
-    static const int keys[4] = {VK_F6, VK_F7, VK_F8, VK_F9};
-
-    if (g_mode.load() == kRecording && GetTickCount64() >= g_recordUntil) FinishRecording();
     UploadScreenFrame();
     TouchOnPresent(sc);
-
-    if (!GetSettings().textureFinder) return;  // developer tool, off unless [debug] texture_finder=1
-    bool chord = (GetAsyncKeyState(VK_CONTROL) & 0x8000) && (GetAsyncKeyState(VK_SHIFT) & 0x8000) && ForegroundIsUs();
-    for (int i = 0; i < 4; ++i) {
-        bool now = chord && (GetAsyncKeyState(keys[i]) & 0x8000);
-        if (now && !down[i]) FinderKey(keys[i]);
-        down[i] = now;
-    }
 }
 
 thread_local int t_presentDepth = 0;
@@ -546,7 +314,7 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDXGISwapChain* sc, UINT sync, UINT flags)
     return hr;
 }
 
-// Beta touch: the draw calls that show the screen are repeated once into a 1x1 probe target.
+// Mouse: the draw calls that show the screen are repeated once into a 1x1 probe target.
 using DrawIndexedFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, INT);
 using DrawIndexedInstancedFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT, INT, UINT);
 DrawIndexedFn g_drawIndexed;
@@ -689,7 +457,6 @@ bool D3D11HooksInstall(bool replaceTexture, bool uploadFrames, bool touch) {
 
 void D3D11HooksDisable() {
     g_off = true;
-    g_mode = kIdle;
 }
 
 }  // namespace ep

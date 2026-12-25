@@ -47,7 +47,7 @@ std::unordered_map<ID3D11InputLayout*, std::vector<Elem>> g_layouts;
 Geometry g_geo;
 std::vector<DrawSig> g_seen;  // draw calls already looked at since the screen appeared
 int g_attempts = 0;
-ULONGLONG g_resetTick = 0;
+ULONGLONG g_firstDrawTick = 0;
 ScanWindow g_scanLast;  // last measurement of the visible texture window
 int g_scanVotes = 0;
 bool g_scanStable = false;  // the window stopped growing and the shape was judged
@@ -751,7 +751,7 @@ void Recompute() {
 void ResetLocked(const char* reason) {
     g_seen.clear();
     g_attempts = 0;
-    g_resetTick = GetTickCount64();
+    g_firstDrawTick = 0;
     g_geo = Geometry{};
     g_bestArea = 0;
     g_scanLast = ScanWindow{};
@@ -933,8 +933,9 @@ void FitCaptureGeometry(ID3D11DeviceContext* ctx, UINT indexCount, UINT startInd
             ResetLocked("another display mesh, the vehicle was changed");
         }
         // A screen can be made of several draw calls (screen, glass, frame ...): look at up to six different ones during
-        // the first 20 seconds and keep the largest flat display among them.
-        const bool budget = g_attempts < 6 && now - g_resetTick < 20000;
+        // the first 20 seconds it is drawn and keep the largest flat display among them.
+        if (!g_firstDrawTick) g_firstDrawTick = now;
+        const bool budget = g_attempts < 6 && now - g_firstDrawTick < 20000;
         g_seen.push_back(sig);
         if (!budget) return;
         ++g_attempts;
@@ -955,7 +956,7 @@ void FitCaptureGeometry(ID3D11DeviceContext* ctx, UINT indexCount, UINT startInd
 bool FitNeedsScan() {
     if (!g_enabled) return false;
     std::lock_guard<std::mutex> lock(g_mx);
-    return g_geo.ok && !g_scanStable && GetTickCount64() - g_resetTick < 600000;  // it only runs while the screen is in view
+    return g_geo.ok && !g_scanStable && GetTickCount64() - g_firstDrawTick < 600000;  // it only runs while the screen is in view
 }
 
 void FitNoteScanWindow(const ScanWindow& w) {

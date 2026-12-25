@@ -172,13 +172,6 @@ bool EnsureResources(ID3D11DeviceContext* ctx) {
     return true;
 }
 
-bool ForegroundIsUs() {
-    HWND w = GetForegroundWindow();
-    DWORD pid = 0;
-    if (w) GetWindowThreadProcessId(w, &pid);
-    return pid == GetCurrentProcessId();
-}
-
 void DecodeResult(const float* px) {
     const float r = px[0], g = px[1], b = px[2];
     std::lock_guard<std::mutex> lock(g_stateMx);
@@ -657,8 +650,8 @@ void TouchOnPresent(IDXGISwapChain* sc) {
     g_scanFrameActive = false;
     g_scanDraws = 0;
 
-    // A short status line every 10 s while the screen is in use, so a report shows what the plugin saw.
-    if (g_replays > 0 && GetTickCount64() - g_lastStats > 10000) {
+    // A short status line every minute while the screen is in use, so a report shows what the plugin saw.
+    if (g_replays > 0 && GetTickCount64() - g_lastStats > 60000) {
         g_lastStats = GetTickCount64();
         Logf("TOUCH stats: probe draws=%d hits=%llu misses=%llu | mouse in window=(%.0f,%.0f of %.0fx%.0f) inside=%d -> "
              "target pixel (%.0f,%.0f of %.0fx%.0f) | last raw r=%g g=%g b=%g",
