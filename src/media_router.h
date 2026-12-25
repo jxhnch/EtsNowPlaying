@@ -14,6 +14,8 @@ struct SourceState {
     bool radioActive = false;    // the radio stream delivers data
     bool radioHolding = false;   // the stream just closed (station switch), the screen still shows the radio
     bool playerShown = false;    // the screen shows a media player track (session with a title), playing or paused
+    bool playerSession = false;  // a media session of the wanted app exists (the app is open)
+    bool playerPlaying = false;  // ...and it plays
 };
 
 struct RouterOptions {

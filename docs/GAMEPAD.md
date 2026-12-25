@@ -1,7 +1,7 @@
 # Gamepad media control
 
 Control the music with an XInput gamepad while driving: volume, previous/next and play/pause, for the game's radio or
-your music app. The plugin reads the controller itself, and the game keeps reading it as before.
+your music app, and switch between the two. The plugin reads the controller itself, and the game keeps reading it as before.
 
 Nothing is assigned by default, and then the controller is not read at all. To use it, give the actions buttons in the
 `[gamepad]` section of `Documents\Euro Truck Simulator 2\EtsNowPlaying\EtsNowPlaying.ini` and restart the game.
@@ -15,6 +15,7 @@ Each action takes one button or one stick direction:
 | `play_pause` | play/pause, or radio on/off |
 | `volume_up` / `volume_down` | volume (repeats while held) |
 | `previous` / `next` | previous / next track or radio station |
+| `switch_source` | switch between the music app and the game's radio (see below) |
 | `modifier` | optional: button(s) to hold for the actions, several with `+` (`LB+RB`) |
 
 Buttons: `A B X Y LB RB BACK START LS RS DPAD_UP DPAD_DOWN DPAD_LEFT DPAD_RIGHT`.
@@ -40,7 +41,7 @@ next=RS_RIGHT
 ```
 
 Tap RB for play/pause. The right stick also looks around in that layout, so the camera turns a little while you skip a
-track.
+track. For the source switch, for example `switch_source=A` (RB + A) works with it.
 
 **LB and right stick.** For layouts where these are free:
 
@@ -71,6 +72,20 @@ remove that gamepad binding there.
 
 The commands only work while the game window is in front.
 
+## Switching between the music app and the radio
+
+`switch_source` changes the source: the one that plays is paused, the other one starts.
+
+- **Music app → radio:** the app is paused (if it plays) and the game's radio is switched on.
+- **Radio → music app:** the radio is switched off, then the app plays. If it is closed, the panel says "Not available"
+  and the radio keeps playing; with `launch_player=1`, Spotify is started instead, minimized, and takes over once its
+  track shows up. Only Spotify can be started (desktop or Microsoft Store version), nothing else is ever run.
+
+The panel on the cabin screen shows the new source. While a switch is still on its way (the radio stream takes a moment
+to connect), play/pause is ignored and the other commands already go to the new source, so that nothing is sent twice.
+If the new source does not start in time, the previous one keeps playing; the two never play at the same time.
+The switch uses the radio, so it needs `radio_control=1`.
+
 ## Other settings
 
 | Key | Default | What it does |
@@ -84,6 +99,7 @@ The commands only work while the game window is in front.
 | `radio_control` | `1` | `0` = never send anything to the game's radio, and register no input device |
 | `idle_play_radio` | `1` | Nothing plays: play/pause switches the radio on |
 | `osd` / `osd_ms` | `1` / `2000` | Volume panel on the cabin screen, and how long it stays |
+| `launch_player` | `0` | `1` = `switch_source` starts a closed Spotify, minimized |
 
 ## Troubleshooting
 
@@ -96,8 +112,9 @@ The commands only work while the game window is in front.
 | No `GAMEPAD controller N connected` | the controller is not in XInput mode, or `controller=` names an empty slot |
 | The radio does not react | the game console shows `[EtsNowPlaying] radio input device registered` |
 | "Volume not available" | the music app has to play sound once after it starts, so that Windows creates its mixer entry |
+| The switch says "Not available" | the app is closed (`launch_player=1` starts Spotify), or the radio cannot be controlled; the `GAMEPAD switch:` lines say which |
 
 ## Tests
 
-The logic (buttons, routing, radio presses, app matching, polling loop, panel) has unit tests that do not need the
+The logic (buttons, routing, source switch, radio presses, app matching, polling loop, panel) has unit tests that do not need the
 game: `build\etsnp_tests.exe` after `build.bat`, or `ctest --test-dir build`. Set `-DETSNP_BUILD_TESTS=OFF` to skip them.
