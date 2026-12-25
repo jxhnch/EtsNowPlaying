@@ -27,7 +27,8 @@ std::string ReadAscii(const std::wstring& ini, const wchar_t* section, const wch
 
 // The INI key of each action, in the order of kPadActions.
 const wchar_t* ActionKey(int index) {
-    static const wchar_t* const kKeys[kPadActionCount] = {L"play_pause", L"volume_up", L"volume_down", L"previous", L"next"};
+    static const wchar_t* const kKeys[kPadActionCount] = {L"play_pause", L"volume_up", L"volume_down", L"previous", L"next",
+                                                           L"switch_source"};
     return kKeys[index];
 }
 
@@ -96,6 +97,8 @@ void LoadSettings(const std::wstring& dir) {
                 "volume_down=\r\n"
                 "previous=\r\n"
                 "next=\r\n"
+                "; Switches between the music app and the game's radio: the one that plays pauses, the other starts.\r\n"
+                "switch_source=\r\n"
                 "; XInput controller 1..4, 0 = the first one that is connected.\r\n"
                 "controller=0\r\n"
                 "poll_hz=60\r\n"
@@ -115,7 +118,9 @@ void LoadSettings(const std::wstring& dir) {
                 "idle_play_radio=1\r\n"
                 "; Volume indicator on the cabin screen, shown for osd_ms milliseconds.\r\n"
                 "osd=1\r\n"
-                "osd_ms=2000\r\n";
+                "osd_ms=2000\r\n"
+                "; 1 = switch_source to Spotify while it is closed starts it, minimized. 0 = \"not available\".\r\n"
+                "launch_player=0\r\n";
             fwrite(text, 1, sizeof(text) - 1, f);
             fclose(f);
         }
@@ -134,6 +139,7 @@ void LoadSettings(const std::wstring& dir) {
     EnsureKey(ini, L"gamepad", L"volume_down", L"");
     EnsureKey(ini, L"gamepad", L"previous", L"");
     EnsureKey(ini, L"gamepad", L"next", L"");
+    EnsureKey(ini, L"gamepad", L"switch_source", L"");
     EnsureKey(ini, L"gamepad", L"controller", L"0");
     EnsureKey(ini, L"gamepad", L"poll_hz", L"60");
     EnsureKey(ini, L"gamepad", L"stick_activate", L"65");
@@ -146,6 +152,7 @@ void LoadSettings(const std::wstring& dir) {
     EnsureKey(ini, L"gamepad", L"idle_play_radio", L"1");
     EnsureKey(ini, L"gamepad", L"osd", L"1");
     EnsureKey(ini, L"gamepad", L"osd_ms", L"2000");
+    EnsureKey(ini, L"gamepad", L"launch_player", L"0");
     WritePrivateProfileStringW(L"beta", L"touch", nullptr, ini.c_str());
     WritePrivateProfileStringW(L"radio", L"stale_ms", nullptr, ini.c_str());
     WritePrivateProfileStringW(L"radio", L"hold_ms", nullptr, ini.c_str());
@@ -184,6 +191,7 @@ void LoadSettings(const std::wstring& dir) {
         g.volumeDown = ReadAscii(ini, s, L"volume_down");
         g.previous = ReadAscii(ini, s, L"previous");
         g.next = ReadAscii(ini, s, L"next");
+        g.switchSource = ReadAscii(ini, s, L"switch_source");
         g.controller = Int(L"controller", 0) - 1;  // 1..4 in the file, slot 0..3 (or -1 = any) inside
         g.pollHz = Int(L"poll_hz", 60);
         g.activatePercent = Int(L"stick_activate", 65);
@@ -196,11 +204,13 @@ void LoadSettings(const std::wstring& dir) {
         g.idlePlayRadio = Int(L"idle_play_radio", 1) != 0;
         g.osd = Int(L"osd", 1) != 0;
         g.osdMs = Int(L"osd_ms", 2000);
-        Logf("SETTINGS gamepad modifier='%s' play_pause='%s' volume_up='%s' volume_down='%s' previous='%s' next='%s' controller=%d "
-             "poll_hz=%d stick=%d/%d%% step=%d%% repeat=%d/%dms paused=%d radio=%d idle_radio=%d osd=%d/%dms",
+        g.launchPlayer = Int(L"launch_player", 0) != 0;
+        Logf("SETTINGS gamepad modifier='%s' play_pause='%s' volume_up='%s' volume_down='%s' previous='%s' next='%s' "
+             "switch_source='%s' controller=%d poll_hz=%d stick=%d/%d%% step=%d%% repeat=%d/%dms paused=%d radio=%d idle_radio=%d "
+             "osd=%d/%dms launch_player=%d",
              g.modifier.c_str(), g.playPause.c_str(), g.volumeUp.c_str(), g.volumeDown.c_str(), g.previous.c_str(), g.next.c_str(),
-             g.controller + 1, g.pollHz, g.activatePercent, g.releasePercent, g.volumeStep, g.repeatDelayMs, g.repeatIntervalMs,
-             g.ignoreWhenPaused, g.radioControl, g.idlePlayRadio, g.osd, g.osdMs);
+             g.switchSource.c_str(), g.controller + 1, g.pollHz, g.activatePercent, g.releasePercent, g.volumeStep, g.repeatDelayMs,
+             g.repeatIntervalMs, g.ignoreWhenPaused, g.radioControl, g.idlePlayRadio, g.osd, g.osdMs, g.launchPlayer);
     }
 
     Logf("SETTINGS flip_vertical=%d auto_fit=%d app_filter='%s' cover_lookup=%d cover_mode=%s touch=%d", g_settings.flipVertical,

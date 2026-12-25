@@ -373,9 +373,9 @@ TEST(part_of_a_combined_modifier_is_left_out) {
 
 TEST(bindings_summary) {
     CHECK_EQ(PadBindingsSummary(RbScheme()),
-             std::string("modifier=RB play_pause=RB(tap) volume_up=LS_UP volume_down=LS_DOWN previous=RS_LEFT next=RS_RIGHT"));
+             std::string("modifier=RB play_pause=RB(tap) volume_up=LS_UP volume_down=LS_DOWN previous=RS_LEFT next=RS_RIGHT switch_source=-"));
     CHECK_EQ(PadBindingsSummary(ParsePadBindings(Text("", "", "", "", "", "DPAD_RIGHT"))),
-             std::string("modifier=none play_pause=- volume_up=- volume_down=- previous=- next=DPAD_RIGHT"));
+             std::string("modifier=none play_pause=- volume_up=- volume_down=- previous=- next=DPAD_RIGHT switch_source=-"));
     CHECK_EQ(RbScheme().TapAction(), PadAction::PlayPause);
     CHECK_EQ(LbScheme().TapAction(), PadAction::None);
 }
@@ -549,6 +549,60 @@ TEST(lb_layout_from_the_settings) {
     CHECK_EQ(p.Count(PadAction::VolumeUp), 1);
     CHECK_EQ(p.Count(PadAction::Next), 1);
     CHECK_EQ(p.actions.size(), static_cast<size_t>(3));
+}
+
+// ---- switch_source ---------------------------------------------------------------------------------------------------
+
+PadBindingText WithSwitch(PadBindingText t, const char* control) {
+    t.action[PadActionIndex(PadAction::SwitchSource)] = control;
+    return t;
+}
+
+TEST(switch_source_is_an_action_like_the_others) {
+    // RB layout plus RB + A for the switch: it fires once per press, and releasing RB afterwards is no tap.
+    Pad p(ParsePadBindings(WithSwitch(Text("RB", "RB", "LS_UP", "LS_DOWN", "RS_LEFT", "RS_RIGHT"), "A")));
+    p.Hold(50, 0);
+    p.Hold(50, RB);
+    p.Hold(300, RB | pad::kA);  // held: no repeat
+    p.Hold(50, RB);
+    p.Hold(50, 0);
+    CHECK_EQ(p.Count(PadAction::SwitchSource), 1);
+    CHECK_EQ(p.Count(PadAction::PlayPause), 0);
+    CHECK_EQ(p.actions.size(), static_cast<size_t>(1));
+    // Without the modifier, A is the game's button only.
+    p.Hold(50, pad::kA);
+    p.Hold(50, 0);
+    CHECK_EQ(p.Count(PadAction::SwitchSource), 1);
+}
+
+TEST(switch_source_alone_turns_the_control_on) {
+    const PadConfig cfg = ParsePadBindings(WithSwitch(Text("", "", "", "", "", ""), "DPAD_UP"));
+    CHECK(cfg.Any());
+    CHECK_EQ(PadBindingsSummary(cfg),
+             std::string("modifier=none play_pause=- volume_up=- volume_down=- previous=- next=- switch_source=DPAD_UP"));
+    Pad p(cfg);
+    p.Hold(50, 0);
+    p.Hold(50, pad::kDpadUp);
+    p.Hold(50, 0);
+    CHECK_EQ(p.Count(PadAction::SwitchSource), 1);
+}
+
+TEST(switch_source_on_the_modifier_tap) {
+    const PadConfig cfg = ParsePadBindings(WithSwitch(Text("RB", "", "LS_UP", "LS_DOWN", "", ""), "RB"));
+    CHECK_EQ(cfg.TapAction(), PadAction::SwitchSource);
+    Pad p(cfg);
+    p.Hold(50, 0);
+    p.Hold(150, RB);
+    p.Hold(50, 0);
+    CHECK_EQ(p.Count(PadAction::SwitchSource), 1);
+}
+
+TEST(switch_source_cannot_share_a_control) {
+    std::vector<std::string> problems;
+    const PadConfig cfg = ParsePadBindings(WithSwitch(Text("LB", "X", "", "", "", ""), "X"), &problems);
+    CHECK(!cfg.bind[PadActionIndex(PadAction::SwitchSource)].Valid());
+    CHECK(cfg.bind[PadActionIndex(PadAction::PlayPause)].Valid());
+    CHECK_EQ(problems.size(), static_cast<size_t>(1));
 }
 
 TEST(another_button_during_the_modifier_is_no_tap) {

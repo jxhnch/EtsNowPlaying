@@ -13,6 +13,7 @@ const char* PadActionName(PadAction a) {
         case PadAction::Previous: return "previous";
         case PadAction::Next: return "next";
         case PadAction::PlayPause: return "play_pause";
+        case PadAction::SwitchSource: return "switch_source";
         default: return "none";
     }
 }

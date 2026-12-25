@@ -480,7 +480,7 @@ void Renderer::DrawTouchCursor() {
     rt_->FillEllipse(D2D1::Ellipse(p, 2.5f, 2.5f), brush_.Get());
 }
 
-// Gamepad volume: a small panel on top of whatever screen is shown, for a moment (osd_ms), fading out at the end.
+// Gamepad volume / source switch: a small panel on top of whatever screen is shown, for a moment (osd_ms), fading out at the end.
 void Renderer::DrawVolumeOsd() {
     const GamepadSettings& g = GetSettings().gamepad;
     VolumeOsd osd;
@@ -493,6 +493,22 @@ void Renderer::DrawVolumeOsd() {
     Fill(D2D1::RoundedRect(D2D1::RectF(x, y, x + w, y + h), 18, 18), Rgb(0.03f, 0.035f, 0.045f, 0.82f * a));
     brush_->SetColor(Rgb(accent_.r, accent_.g, accent_.b, 0.55f * a));
     rt_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, y, x + w, y + h), 18, 18), brush_.Get(), 1.5f);
+
+    if (osd.kind == VolumeOsd::Kind::Source) {
+        // Source switch: two opposite arrows, then the new source.
+        const float cx = x + 40, cy = y + h / 2;
+        brush_->SetColor(Rgb(1, 1, 1, (osd.failed ? 0.45f : 0.95f) * a));
+        rt_->FillRectangle(D2D1::RectF(cx - 14, cy - 10, cx + 6, cy - 6), brush_.Get());
+        FillTriangle(D2D1::Point2F(cx + 6, cy - 15), D2D1::Point2F(cx + 15, cy - 8), D2D1::Point2F(cx + 6, cy - 1));
+        rt_->FillRectangle(D2D1::RectF(cx - 6, cy + 6, cx + 14, cy + 10), brush_.Get());
+        FillTriangle(D2D1::Point2F(cx - 6, cy + 1), D2D1::Point2F(cx - 15, cy + 8), D2D1::Point2F(cx - 6, cy + 15));
+        const float tx = x + 78, tw = w - 78 - 24;
+        Text(osd.failed ? L"Not available" : osd.pending ? L"Starting" : L"Source", tx, y + 10, tw, 22, 15, DWRITE_FONT_WEIGHT_SEMI_BOLD,
+             Rgb(accent_.r, accent_.g, accent_.b, 0.95f));
+        Text(ToWide(osd.label), tx, y + 32, tw, 32, 24, DWRITE_FONT_WEIGHT_SEMI_BOLD, Rgb(1, 1, 1, osd.failed ? 0.6f : 0.95f));
+        textAlpha_ = savedAlpha;
+        return;
+    }
 
     // Speaker: a box and a cone, plus a wave per volume third.
     const float sx = x + 26, sy = y + h / 2;
