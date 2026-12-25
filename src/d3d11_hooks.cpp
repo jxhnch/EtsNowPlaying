@@ -455,6 +455,8 @@ bool D3D11HooksInstall(bool replaceTexture, bool uploadFrames, bool touch) {
     return true;
 }
 
+bool D3D11ScreenSeen() { return g_ourSrvAtomic.load() != nullptr; }
+
 void D3D11HooksDisable() {
     g_off = true;
 }

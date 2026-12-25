@@ -73,7 +73,7 @@ ULONGLONG g_lastCheck = 0;
 
 // What the player is told. Nobody reads the game console, so it is a small pop-up window (shown from its own thread, the
 // game keeps running). The "not supported" one comes once per game + plugin version, not at every start.
-enum class Notice { None, Unsupported, WorksAgain };
+enum class Notice { None, Unsupported, ScreenFailed, WorksAgain };
 Notice g_notice = Notice::None;
 bool g_noticeShown = false;
 
@@ -87,22 +87,23 @@ bool CompatFlagged() {
     return failed && ep::ToWide(g_gameName) == game && ep::ToWide(ETSNP_VERSION) == plugin;
 }
 
-void CompatSet(bool failed) {
-    if (!failed) {
-        WritePrivateProfileStringW(L"compat", nullptr, nullptr, StatePath().c_str());
-        return;
-    }
-    WritePrivateProfileStringW(L"compat", L"game", ep::ToWide(g_gameName).c_str(), StatePath().c_str());
-    WritePrivateProfileStringW(L"compat", L"plugin", ep::ToWide(ETSNP_VERSION).c_str(), StatePath().c_str());
-    WritePrivateProfileStringW(L"compat", L"failed", L"1", StatePath().c_str());
-}
-
 bool NoticeAlreadyGiven() {
     wchar_t game[256] = {}, plugin[64] = {};
     GetPrivateProfileStringW(L"compat", L"game", L"", game, 256, StatePath().c_str());
     GetPrivateProfileStringW(L"compat", L"plugin", L"", plugin, 64, StatePath().c_str());
     return GetPrivateProfileIntW(L"compat", L"noticed", 0, StatePath().c_str()) != 0 && ep::ToWide(g_gameName) == game &&
            ep::ToWide(ETSNP_VERSION) == plugin;
+}
+
+void CompatSet(bool failed) {
+    if (!failed) {
+        WritePrivateProfileStringW(L"compat", nullptr, nullptr, StatePath().c_str());
+        return;
+    }
+    if (!NoticeAlreadyGiven()) WritePrivateProfileStringW(L"compat", L"noticed", nullptr, StatePath().c_str());
+    WritePrivateProfileStringW(L"compat", L"game", ep::ToWide(g_gameName).c_str(), StatePath().c_str());
+    WritePrivateProfileStringW(L"compat", L"plugin", ep::ToWide(ETSNP_VERSION).c_str(), StatePath().c_str());
+    WritePrivateProfileStringW(L"compat", L"failed", L"1", StatePath().c_str());
 }
 
 void MarkNoticed() {
@@ -118,6 +119,14 @@ void WarnUnsupported() {
     if (g_notice == Notice::None) g_notice = Notice::Unsupported;
 }
 
+// The hooks work but the screen cannot be shown: give the game its GPS back instead of leaving a black display.
+void KeepGameGps() {
+    ep::EngineSetObserveOnly(true);
+    ep::EngineRestoreGameGps();
+    GameLog(SCS_LOG_TYPE_warning, "[EtsNowPlaying] could not set up the cabin screen, the normal GPS is used. See diag.log");
+    if (g_notice == Notice::None) g_notice = Notice::ScreenFailed;
+}
+
 void ShowNotice(Notice kind) {
     const bool german = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_GERMAN;
     std::wstring text;
@@ -129,6 +138,11 @@ void ShowNotice(Notice kind) {
                       : L"EtsNowPlaying does not support this version of the game yet (" + game +
                             L").\n\nYour normal GPS stays in use, nothing else is affected.\n"
                             L"A plugin update will appear here:\n" + url;
+    } else if (kind == Notice::ScreenFailed) {
+        text = german ? L"EtsNowPlaying konnte das Display nicht einrichten.\n\nDein normales GPS bleibt in Benutzung. "
+                        L"Details stehen in diag.log im Ordner EtsNowPlaying unter Dokumente."
+                      : L"EtsNowPlaying could not set up the cabin screen.\n\nYour normal GPS stays in use. "
+                        L"See diag.log in the EtsNowPlaying folder in your Documents.";
     } else {
         text = german ? L"EtsNowPlaying funktioniert mit dieser Spielversion wieder.\n\nBitte starte das Spiel einmal neu."
                       : L"EtsNowPlaying works with this game version again.\n\nPlease restart the game once.";
@@ -142,7 +156,7 @@ void ShowNotice(Notice kind) {
 // Shows a pending notice once the player is really in the game (the truck was loaded a few seconds ago).
 void ProcessNotice(ULONGLONG now) {
     if (g_notice == Notice::None || g_noticeShown) return;
-    if (g_notice == Notice::Unsupported) {
+    if (g_notice == Notice::Unsupported || g_notice == Notice::ScreenFailed) {
         const ULONGLONG truck = g_truckTick.load();
         if (!truck || now - truck < 8000) return;
         g_noticeShown = true;
@@ -175,7 +189,12 @@ void WatchTick() {
     if (!truck || now - truck < 60000) return;
     g_decided = true;
     if (ep::EngineRedirects() > 0) {
-        ep::Logf("COMPAT the GPS texture was redirected %d time(s): fine", ep::EngineRedirects());
+        if (ep::D3D11ScreenSeen()) {
+            ep::Logf("COMPAT the GPS texture was redirected %d time(s) and our picture is in place: fine", ep::EngineRedirects());
+        } else {
+            ep::Logf("COMPAT the GPS texture was redirected, but our picture never took its place: the game's GPS comes back");
+            KeepGameGps();
+        }
         return;
     }
     ep::Logf("COMPAT no GPS texture redirect within a minute of the truck being loaded: game version '%s' is probably not supported yet",
@@ -229,7 +248,7 @@ extern "C" SCSAPI_RESULT scs_telemetry_init(const scs_u32_t version,
         }
         ep::LoadSettings(dir);
         ep::Features features = ep::SafeModeBegin(dir);
-        ep::EnsureScreenAssets(dir);
+        const bool assets = ep::EnsureScreenAssets(dir);
         ep::RadioTrackerInit();
         bool net = ep::NetHooksInstall();
         // A game version that failed before (see WatchTick) is only observed, nothing is changed in the game.
@@ -250,6 +269,11 @@ extern "C" SCSAPI_RESULT scs_telemetry_init(const scs_u32_t version,
         }
         ep::FitInit(features.screen && features.touch ? ep::GetSettings().autoFit : 0);
         bool gfx = ep::D3D11HooksInstall(features.screen, features.upload, features.touch && ep::GetSettings().touch);
+        if (engine && !g_observe && !(assets && gfx)) {
+            ep::Logf("COMPAT the cabin screen cannot be set up (files=%d graphics=%d), the game's GPS stays", assets, gfx);
+            KeepGameGps();
+            g_decided = true;
+        }
         ep::MediaStart();
         ep::CoverLookupStart();
         ep::ExtraSourcesStart();

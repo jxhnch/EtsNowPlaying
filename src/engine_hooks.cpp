@@ -39,6 +39,7 @@ int g_gpsLen = 2;  // bytes that are patched (2: near je -> nop;jmp, 1: short je
 uint8_t g_gpsOrig[2] = {}, g_gpsNew[2] = {};
 std::atomic<bool> g_gpsPatched{false};
 std::atomic<int> g_rewrites{0};
+std::atomic<bool> g_queueOff{false};  // the queue no longer looks the way it did: only HookLoad redirects
 std::atomic<bool> g_observeOnly{false};  // count GPS lookups, redirect nothing
 std::atomic<int> g_gpsSightings{0};
 std::atomic<ULONGLONG> g_lastRedirectTick{0};
@@ -76,26 +77,39 @@ int RewriteQueued(uint8_t* self) {
     return n;
 }
 
+// The same test-and-set spin lock the game uses around its queue. Anything but 0 or 1 is not that lock, and it is
+// never waited for without end.
+bool LockQueue(volatile char* lock) {
+    const ULONGLONG until = GetTickCount64() + 500;
+    do {
+        const char held = *lock;
+        if (held != 0 && held != 1) return false;
+        if (!held && _InterlockedExchange8(const_cast<char*>(lock), 1) == 0) return true;
+        _mm_pause();
+    } while (GetTickCount64() < until);
+    return false;
+}
+
 uint64_t __fastcall HookQueue(void* self) {
-    if (!g_off && self) {
+    if (!g_off && !g_queueOff && self) {
         volatile char* lock = reinterpret_cast<volatile char*>(static_cast<uint8_t*>(self) + 0x190);
         bool locked = false;
         __try {
-            // Same test-and-set spin lock the game uses around its queue.
-            while (_InterlockedExchange8(const_cast<char*>(lock), 1) != 0) {
-                while (*lock) _mm_pause();
-            }
-            locked = true;
+            locked = LockQueue(lock);
         } __except (EXCEPTION_EXECUTE_HANDLER) {
         }
-        if (locked) {
+        if (!locked) {
+            g_queueOff = true;
+            Logf("ENGINE queue lock not as expected, the queue is left alone from now on");
+        } else {
             int n = RewriteQueued(static_cast<uint8_t*>(self));
             _InterlockedExchange8(const_cast<char*>(lock), 0);
             if (n > 0) {
                 int total = g_rewrites.fetch_add(n) + n;
                 Logf("ENGINE redirected %d texture request(s) for the cabin GPS to '%s' (total %d)", n, g_override, total);
             } else if (n < 0) {
-                Logf("ENGINE queue walk raised an exception, layout changed?");
+                g_queueOff = true;
+                Logf("ENGINE queue walk raised an exception, layout changed? The queue is left alone from now on");
             }
         }
     }

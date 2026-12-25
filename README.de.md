@@ -191,13 +191,13 @@ Enthalten sind [MinHook](https://github.com/TsudaKageyu/minhook) und die SCS-SDK
 | Zweck | Empfänger | Was gesendet wird | Abschalten |
 |---|---|---|---|
 | Cover zum Radio-Song | iTunes Search (Apple) und Deezer | Interpret und Songtitel. Apple bekommt auch das Land des Senders, falls deine Senderliste eines nennt | `cover_lookup=0` oder `cover_mode=logo` |
-| Senderlogo | radio-browser.info | Sendername, Stream-Adresse und, falls deine Senderliste dafür ein zweistelliges Kürzel enthält, dieses Kürzel | `cover_lookup=0` |
+| Senderlogo | radio-browser.info | Sendername, Stream-Adresse (ausser sie enthält einen Schlüssel oder Zugangsdaten) und, falls deine Senderliste dafür ein zweistelliges Kürzel enthält, dieses Kürzel | `cover_lookup=0` |
 | Bild herunterladen | Der Server, auf dem das Bild liegt. Bei Logos ist das die Adresse, die radio-browser.info nennt | Eine Anfrage nach dem Bild | `cover_lookup=0` |
 | Zusätzliche Song-Quelle, nur solange der Sender läuft (alle paar Sekunden) | Die Adresse in `EtsNowPlaying.sources.ini` (eine für Real Hardstyle Radio ist enthalten und aktiv) | Eine Anfrage ohne Daten über dich | `extra_sources=0`, oder `enabled=0` beim Eintrag |
 
 Wie bei jeder Web-Anfrage sieht jeder dieser Server deine IP-Adresse. Persönliche Daten, Spieldaten oder Spotify-Daten werden nicht gesendet.
 
-**Um alle diese Online-Anfragen abzuschalten, setze `cover_lookup=0` und `extra_sources=0`.** Deine eigenen Bilder in `logos\custom` verlassen nie deinen PC. Logos werden in `Dokumente\Euro Truck Simulator 2\EtsNowPlaying\logos` zwischengespeichert, und `diag.log` bleibt auf deinem PC, solange du sie nicht selbst verschickst.
+**Um alle diese Online-Anfragen abzuschalten, setze `cover_lookup=0` und `extra_sources=0`.** Deine eigenen Bilder in `logos\custom` verlassen nie deinen PC. Logos werden in `Dokumente\Euro Truck Simulator 2\EtsNowPlaying\logos` zwischengespeichert, und `diag.log` bleibt auf deinem PC, solange du sie nicht selbst verschickst. Schlüssel und Zugangsdaten in Adressen werden darin unkenntlich gemacht.
 
 **Bedingungen.** Freie Software unter der [MIT-Lizenz](LICENSE), „wie besehen“ und ohne Gewähr. Das Plugin verändert Spielcode im Speicher: Nutzung auf eigenes Risiko, und die Regeln der Server, auf denen du spielst (z. B. TruckersMP), gelten weiter. Cover und Logos gehören ihren Rechteinhabern und werden nur angezeigt, nicht darüber hinaus gespeichert (außer dem Logo-Cache); für deren Daten gelten die Bedingungen von iTunes, Deezer und radio-browser.info. Keine Verbindung zu SCS Software, TruckersMP, Spotify, Apple, Deezer, Tidal oder Amazon.
 

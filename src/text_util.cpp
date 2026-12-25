@@ -1,6 +1,7 @@
 #include "text_util.h"
 
 #include <algorithm>
+#include <cstring>
 
 namespace ep {
 
@@ -184,6 +185,33 @@ std::string ToUtf8(const std::wstring& s) {
     int n = WideCharToMultiByte(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0, nullptr, nullptr);
     std::string out(static_cast<size_t>(std::max(n, 0)), '\0');
     if (n > 0) WideCharToMultiByte(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), out.data(), n, nullptr, nullptr);
+    return out;
+}
+
+bool UrlCarriesSecrets(const std::string& url) { return url.find_first_of("?@") != std::string::npos; }
+
+std::string RedactForLog(const std::string& line) {
+    std::string out = line;
+    const auto endOf = [&out](size_t from, const char* stops) {
+        const size_t at = out.find_first_of(stops, from);
+        return at == std::string::npos ? out.size() : at;
+    };
+    for (size_t at = out.find('?'); at != std::string::npos; at = out.find('?', at + 1)) {
+        const size_t end = endOf(at + 1, " \t\r\n'\"\\<>");
+        if (end > at + 1) out.replace(at + 1, end - at - 1, "***");
+    }
+    for (size_t at = out.find("://"); at != std::string::npos; at = out.find("://", at + 3)) {
+        const size_t end = endOf(at + 3, "/ \t\r\n'\"\\<>");
+        const size_t login = out.rfind('@', end);
+        if (login != std::string::npos && login >= at + 3 && login < end) out.replace(at + 3, login - at - 3, "***");
+    }
+    for (const char* name : {"authorization:", "cookie:"}) {
+        const size_t length = strlen(name);
+        for (size_t at = Lower(out).find(name); at != std::string::npos; at = Lower(out).find(name, at + length)) {
+            const size_t end = endOf(at + length, "\r\n\\");
+            out.replace(at + length, end - at - length, " ***");
+        }
+    }
     return out;
 }
 

@@ -26,3 +26,22 @@ TEST(text_store_country) {
     CHECK(StoreCountry("INT").empty());
     CHECK(StoreCountry("").empty());
 }
+
+TEST(text_url_with_query_or_login_is_not_sent_on) {
+    CHECK(UrlCarriesSecrets("http://a.example/live?skey=1"));
+    CHECK(UrlCarriesSecrets("http://user:pw@a.example/live"));
+    CHECK(!UrlCarriesSecrets("http://a.example:8000/live.mp3"));
+}
+
+TEST(text_log_masks_queries_and_logins) {
+    CHECK(RedactForLog("path='/s.mp3?skey=abc&sABC=1' icy=1") == "path='/s.mp3?***' icy=1");
+    CHECK(RedactForLog("GET /a?k=1 HTTP/1.1\\r\\nHost: x") == "GET /a?*** HTTP/1.1\\r\\nHost: x");
+    CHECK(RedactForLog("location='http://me:pw@x.example/a'") == "location='http://***@x.example/a'");
+    CHECK(RedactForLog("station=? (none)") == "station=? (none)");
+    CHECK(RedactForLog("http://x.example/a@b") == "http://x.example/a@b");
+}
+
+TEST(text_log_masks_headers) {
+    CHECK(RedactForLog("A: 1\\r\\nAuthorization: Basic Zm9v\\r\\nB: 2") == "A: 1\\r\\nAuthorization: ***\\r\\nB: 2");
+    CHECK(RedactForLog("Set-Cookie: id=5; path=/\r\nB: 2") == "Set-Cookie: ***\r\nB: 2");
+}

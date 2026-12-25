@@ -139,7 +139,7 @@ bool FindFaviconUrls(const Job& job, std::vector<std::string>& urls) {
     std::string json;
     bool answered = true;
     // 1. The very stream URL from live_streams.sii.
-    if (!job.url.empty()) {
+    if (!job.url.empty() && !UrlCarriesSecrets(job.url)) {
         if (ApiGet(L"/json/stations/byurl?url=" + W(UrlEncode(job.url)), json)) {
             for (const Hit& h : ParseStations(json)) AddUnique(urls, h.favicon);
         } else {

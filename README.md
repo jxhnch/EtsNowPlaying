@@ -191,13 +191,13 @@ Included are [MinHook](https://github.com/TsudaKageyu/minhook) and the SCS SDK h
 | Purpose | Sent to | What is sent | Switch off |
 |---|---|---|---|
 | Radio song cover | iTunes Search (Apple) and Deezer | Artist and song title. Apple also gets the station's country, if your station list has one | `cover_lookup=0` or `cover_mode=logo` |
-| Station logo | radio-browser.info | Station name, stream address and, if your station list has a two-letter code for it, that code | `cover_lookup=0` |
+| Station logo | radio-browser.info | Station name, stream address (left out if it contains a key or a login) and, if your station list has a two-letter code for it, that code | `cover_lookup=0` |
 | Image download | The server hosting the image. For logos, this is the address listed by radio-browser.info | A request for the image | `cover_lookup=0` |
 | Extra song source, only while that station plays (every few seconds) | The address in `EtsNowPlaying.sources.ini` (one for Real Hardstyle Radio is included and enabled) | A request without data about you | `extra_sources=0`, or `enabled=0` for the entry |
 
 As with any web request, each of these servers sees your IP address. No personal data, game data or Spotify data is sent.
 
-**To switch off all of these online requests, set both `cover_lookup=0` and `extra_sources=0`.** Your own pictures in `logos\custom` never leave your PC. Logos are cached in `Documents\Euro Truck Simulator 2\EtsNowPlaying\logos`, and `diag.log` stays on your PC unless you send it yourself.
+**To switch off all of these online requests, set both `cover_lookup=0` and `extra_sources=0`.** Your own pictures in `logos\custom` never leave your PC. Logos are cached in `Documents\Euro Truck Simulator 2\EtsNowPlaying\logos`, and `diag.log` stays on your PC unless you send it yourself. Keys and logins in addresses are masked in it.
 
 **Terms.** Free software under the [MIT License](LICENSE), provided "as is" without warranty. The plugin changes game code in memory: use it at your own risk and follow the rules of the servers you play on (e.g. TruckersMP). Covers and logos belong to their rights holders and are only displayed, not stored beyond the logo cache; the terms of iTunes, Deezer and radio-browser.info apply to their data. Not affiliated with SCS Software, TruckersMP, Spotify, Apple, Deezer, Tidal or Amazon.
 

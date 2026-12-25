@@ -23,6 +23,9 @@ std::wstring BaseTitle(const std::wstring& s);        // "Song (Radio Edit) - Re
 bool SimilarKeys(const std::wstring& a, const std::wstring& b);  // one contains the other (both non-empty)
 std::string UrlEncode(const std::string& utf8);
 
+bool UrlCarriesSecrets(const std::string& url);        // a query or a login that must not be sent on
+std::string RedactForLog(const std::string& line);     // masks queries, logins, cookies and authorization
+
 // Value of `"key":"..."` inside a JSON fragment (handles the usual escapes). No full JSON parser needed here.
 bool JsonString(const std::string& obj, const char* key, std::string& out);
 
