@@ -22,7 +22,8 @@ add_library(etsnp_core STATIC
     src/media_router.cpp
     src/semantic_pulse.cpp
     src/app_match.cpp
-    src/osd.cpp)
+    src/osd.cpp
+    src/home_dir.cpp)
 target_include_directories(etsnp_core PUBLIC src)
 if(MSVC)
     target_compile_options(etsnp_core PRIVATE /utf-8 /EHsc /permissive- /W4)
@@ -65,7 +66,7 @@ if(ETSNP_BUILD_TESTS)
     enable_testing()
     add_executable(etsnp_tests tests/test_main.cpp tests/test_gamepad_logic.cpp tests/test_media_router.cpp
                                tests/test_semantic_pulse.cpp tests/test_app_match.cpp tests/test_gamepad_worker.cpp
-                               tests/test_osd.cpp tests/test_text_util.cpp src/text_util.cpp)
+                               tests/test_osd.cpp tests/test_text_util.cpp tests/test_home_dir.cpp src/text_util.cpp)
     target_link_libraries(etsnp_tests PRIVATE etsnp_core)
     if(MSVC)
         target_compile_options(etsnp_tests PRIVATE /utf-8 /EHsc /permissive- /W4)
