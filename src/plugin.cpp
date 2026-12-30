@@ -28,7 +28,10 @@ extern "C" {
 
 #include <MinHook.h>
 #include <thread>
+#include <shellapi.h>
 #include <shlobj.h>
+
+#include "home_dir.h"
 
 namespace {
 
@@ -46,12 +49,19 @@ std::wstring KnownFolder(REFKNOWNFOLDERID id) {
     return out;
 }
 
-// Documents\<game>: the game's own folder; the plugin keeps its settings, log and assets in <that>\EtsNowPlaying.
-// Shared by the telemetry and the input init.
+// Documents\<game>, or <-homedir>\<game> when the game was started with -homedir: the game's own folder; the plugin keeps
+// its settings, log and assets in <that>\EtsNowPlaying. Shared by the telemetry and the input init.
 std::wstring GameDocsDir(const char* gameIdRaw) {
     const std::string gameId = gameIdRaw ? gameIdRaw : "";
     const wchar_t* docsName = gameId == "ats" ? L"American Truck Simulator" : L"Euro Truck Simulator 2";
-    return KnownFolder(FOLDERID_Documents) + L"\\" + docsName;
+    std::wstring home;
+    int argc = 0;
+    if (wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc)) {
+        home = ep::HomeDirFromArgs(std::vector<std::wstring>(argv, argv + argc));
+        LocalFree(argv);
+    }
+    if (home.empty()) home = KnownFolder(FOLDERID_Documents);
+    return home + L"\\" + docsName;
 }
 
 // ---- game updates ----------------------------------------------------------------------------------------------------
