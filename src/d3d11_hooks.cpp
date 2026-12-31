@@ -54,6 +54,7 @@ ID3D11Texture2D* g_screenUploadedTo = nullptr;
 bool g_replaceTexture = true;
 bool g_uploadFrames = true;
 std::atomic<uint64_t> g_uploadCount{0};
+std::atomic<bool> g_viewSeen{false};
 ULONGLONG g_lastHeartbeat = 0;
 bool g_removedLogged = false;
 
@@ -177,6 +178,7 @@ void OnPlaceholderViewCreated(ID3D11Device* dev, ID3D11ShaderResourceView* gameV
     ID3D11ShaderResourceView* old = g_ourSrv;
     g_ourSrv = ours;
     g_ourSrvAtomic = ours;
+    g_viewSeen = true;
     TouchSetScreenView(ours);
     RetireViewLocked(old);
     AddSwapSrv(gameView);
@@ -455,7 +457,13 @@ bool D3D11HooksInstall(bool replaceTexture, bool uploadFrames, bool touch) {
     return true;
 }
 
-bool D3D11ScreenSeen() { return g_ourSrvAtomic.load() && (!g_uploadFrames || g_uploadCount.load() > 0); }
+bool D3D11ScreenSeen() {
+    const bool view = g_viewSeen.load();
+    const uint64_t uploads = g_uploadCount.load();
+    const bool seen = view && (!g_uploadFrames || uploads > 0);
+    if (!seen) Logf("SCREEN state: view=%d frames uploaded=%llu", view ? 1 : 0, static_cast<unsigned long long>(uploads));
+    return seen;
+}
 
 void D3D11HooksDisable() {
     g_off = true;

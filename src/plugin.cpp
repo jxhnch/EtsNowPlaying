@@ -197,8 +197,9 @@ void WatchTick() {
         if (ep::D3D11ScreenSeen()) {
             ep::Logf("COMPAT the GPS texture was redirected %d time(s) and our picture is in place: fine", ep::EngineRedirects());
         } else {
-            ep::Logf("COMPAT the GPS texture was redirected, but our picture never took its place: the game's GPS comes back");
-            KeepGameGps();
+            ep::Logf("COMPAT the GPS texture was redirected, but no picture has reached the screen yet");
+            GameLog(SCS_LOG_TYPE_warning, "[EtsNowPlaying] no picture on the cabin screen yet. See diag.log");
+            if (g_notice == Notice::None) g_notice = Notice::ScreenFailed;
         }
         return;
     }
