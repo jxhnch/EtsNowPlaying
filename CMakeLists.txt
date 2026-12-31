@@ -20,6 +20,7 @@ add_library(etsnp_core STATIC
     src/gamepad_logic.cpp
     src/gamepad_worker.cpp
     src/media_router.cpp
+    src/source_switch.cpp
     src/semantic_pulse.cpp
     src/app_match.cpp
     src/osd.cpp)
@@ -52,6 +53,7 @@ add_library(EtsNowPlaying SHARED
     src/gamepad.cpp
     src/app_volume.cpp
     src/radio_input.cpp
+    src/player_launch.cpp
     src/exports.def)
 set_target_properties(EtsNowPlaying PROPERTIES PREFIX "")
 target_include_directories(EtsNowPlaying PRIVATE src third_party/scssdk/include)
@@ -65,7 +67,8 @@ if(ETSNP_BUILD_TESTS)
     enable_testing()
     add_executable(etsnp_tests tests/test_main.cpp tests/test_gamepad_logic.cpp tests/test_media_router.cpp
                                tests/test_semantic_pulse.cpp tests/test_app_match.cpp tests/test_gamepad_worker.cpp
-                               tests/test_osd.cpp tests/test_text_util.cpp src/text_util.cpp)
+                               tests/test_osd.cpp tests/test_text_util.cpp tests/test_source_switch.cpp
+                               src/text_util.cpp)
     target_link_libraries(etsnp_tests PRIVATE etsnp_core)
     if(MSVC)
         target_compile_options(etsnp_tests PRIVATE /utf-8 /EHsc /permissive- /W4)

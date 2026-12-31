@@ -107,11 +107,17 @@ void Run() {
                     if (command == MediaCommand::PlayPause) ok = session.TryTogglePlayPauseAsync().get();
                     else if (command == MediaCommand::Next) ok = session.TrySkipNextAsync().get();
                     else if (command == MediaCommand::Previous) ok = session.TrySkipPreviousAsync().get();
+                    else if (command == MediaCommand::Play) ok = session.TryPlayAsync().get();
+                    else if (command == MediaCommand::Pause) ok = session.TryPauseAsync().get();
                     Logf("MEDIA command %d -> %s", static_cast<int>(command), ok ? "ok" : "refused by the player");
                     fastPollUntil = std::chrono::steady_clock::now() + std::chrono::seconds(3);
                     if (ok && command == MediaCommand::PlayPause) {
                         holdPlaying = true;
                         heldValue = !lastPlaying;  // the state flips
+                        holdUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(3000);
+                    } else if (ok && (command == MediaCommand::Play || command == MediaCommand::Pause)) {
+                        holdPlaying = true;
+                        heldValue = command == MediaCommand::Play;
                         holdUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(3000);
                     }
                 }

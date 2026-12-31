@@ -12,6 +12,7 @@ struct GamepadSettings {
     std::string volumeDown;
     std::string previous;
     std::string next;
+    std::string switchSource;         // switch_source: switches between the music app and the game's radio
     int controller = -1;              // controller: XInput slot 1..4, 0 = the first one that is connected
     int pollHz = 60;                  // poll_hz
     int activatePercent = 65;         // stick_activate: stick travel that triggers a direction
@@ -24,6 +25,7 @@ struct GamepadSettings {
     bool idlePlayRadio = true;        // idle_play_radio: nothing to control -> play/pause switches the radio on
     bool osd = true;                  // osd: volume indicator on the cabin screen
     int osdMs = 2000;                 // osd_ms
+    bool launchPlayer = false;        // launch_player: switch_source to a closed Spotify starts it (minimized)
 };
 
 // User settings from <plugin folder>\EtsNowPlaying.ini. Missing keys are added with their defaults.

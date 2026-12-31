@@ -19,14 +19,17 @@ namespace ep {
 // back under `release`. Only the dominant axis counts, so a diagonal push never fires two commands. Volume repeats while
 // its control is held; the other actions fire once per push. A combo has to be started fresh: a control that is already
 // pushed when the modifier goes down (or when the game window comes to the front) does nothing until it was let go once.
+//
+// switch_source switches between the music app and the game's radio (see source_switch.h); like the other actions it
+// is off until it has a control.
 
-enum class PadAction { None, VolumeUp, VolumeDown, Previous, Next, PlayPause };
+enum class PadAction { None, VolumeUp, VolumeDown, Previous, Next, PlayPause, SwitchSource };
 const char* PadActionName(PadAction a);
 
 // The actions that can be assigned, in the order of the settings (and of PadConfig::bind).
-constexpr int kPadActionCount = 5;
+constexpr int kPadActionCount = 6;
 constexpr PadAction kPadActions[kPadActionCount] = {PadAction::PlayPause, PadAction::VolumeUp, PadAction::VolumeDown,
-                                                    PadAction::Previous, PadAction::Next};
+                                                    PadAction::Previous,  PadAction::Next,     PadAction::SwitchSource};
 int PadActionIndex(PadAction a);  // -1 for None
 
 // XInput button bits (same values as XINPUT_GAMEPAD_*), so this header does not need <xinput.h>.

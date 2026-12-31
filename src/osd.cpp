@@ -16,10 +16,24 @@ constexpr uint32_t kFadeMs = 300;
 
 void OsdShowVolume(const std::string& label, int level, int direction, bool failed, uint64_t nowMs) {
     std::lock_guard<std::mutex> lock(g_mutex);
+    g_osd.kind = VolumeOsd::Kind::Volume;
+    g_osd.pending = false;
     g_osd.label = label;
     g_osd.level = level < 0 ? -1 : std::min(level, 100);
     g_osd.direction = direction > 0 ? 1 : (direction < 0 ? -1 : 0);
     g_osd.failed = failed;
+    g_osd.shownAtMs = nowMs;
+    g_visible = true;
+}
+
+void OsdShowSource(const std::string& label, bool failed, uint64_t nowMs, bool pending) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    g_osd.kind = VolumeOsd::Kind::Source;
+    g_osd.label = label;
+    g_osd.level = -1;
+    g_osd.direction = 0;
+    g_osd.failed = failed;
+    g_osd.pending = pending && !failed;
     g_osd.shownAtMs = nowMs;
     g_visible = true;
 }
